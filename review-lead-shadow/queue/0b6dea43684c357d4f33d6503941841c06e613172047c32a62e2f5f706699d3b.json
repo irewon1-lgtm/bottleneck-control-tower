@@ -1,0 +1,348 @@
+{
+  "review_rules_version": "BCT_REVIEW_LEAD_RULES_1",
+  "review_contract_version": "BCT_REVIEW_LEAD_CONTRACT_1",
+  "contract_sha256": "2faffce4c97977d725286b097e32d1815a49408c197d52a2b727c37af5fc9cac",
+  "implementation_sha256": "b579b2875531a0189251771614c2f0b7b82f0ee1b89079cda93ef5b4f4185f0e",
+  "applies_from": "2026-10-05T15:24:06.650413+00:00",
+  "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+  "body_sha256": "43cbb859dccf16273a8e9e3eb5073efff058d0da8ba7bf6e12ff3935b31673b8",
+  "published_at": "2026-12-07T00:01:55+00:00",
+  "acquired_at": "2026-12-07T02:58:48.453335+00:00",
+  "available_at": "2026-12-07T02:58:48.453335+00:00",
+  "intake_started_at": "2026-12-07T03:07:31.465602+00:00",
+  "intake_recorded_at": "2026-12-07T03:07:31.497030+00:00",
+  "first_review_recorded_at": "UNKNOWN",
+  "mode": "PROSPECTIVE_REVIEW",
+  "status": "HOLD",
+  "automatic_extraction": {
+    "version": "BCT_PRECURSOR_V2_SHADOW_2",
+    "implementation_sha256": "0152d9df3e10cc6f38e0ebfc0460e0f59af7707019b0d7ee43af3654e0f930e9",
+    "events": [
+      {
+        "event_id": "c4f5391bf992144da8789defd9b416e6cc8ba7554b3c6455403c7c6f3b30f2c6",
+        "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+        "role": "SUPPLY",
+        "kind": "READINESS_OR_QUANTITY",
+        "reference": {
+          "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+          "body_sha256": "43cbb859dccf16273a8e9e3eb5073efff058d0da8ba7bf6e12ff3935b31673b8",
+          "locator": {
+            "start": 2865,
+            "end": 2947
+          },
+          "quote": "A standard stablecoin payment is fast but leaves each company to run its own ramp."
+        },
+        "fields": {},
+        "context_references": [
+          {
+            "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+            "body_sha256": "43cbb859dccf16273a8e9e3eb5073efff058d0da8ba7bf6e12ff3935b31673b8",
+            "locator": {
+              "start": 2865,
+              "end": 2947
+            },
+            "quote": "A standard stablecoin payment is fast but leaves each company to run its own ramp."
+          }
+        ],
+        "direct_origin": true,
+        "facts": {},
+        "period": null
+      }
+    ],
+    "facts_verified_semantically": false
+  },
+  "candidate_TARGET": "UNKNOWN — deterministic scope suggestions only",
+  "candidate_scope_suggestions": [
+    {
+      "event_id": "c4f5391bf992144da8789defd9b416e6cc8ba7554b3c6455403c7c6f3b30f2c6",
+      "fields": {},
+      "reference": {
+        "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+        "body_sha256": "43cbb859dccf16273a8e9e3eb5073efff058d0da8ba7bf6e12ff3935b31673b8",
+        "locator": {
+          "start": 2865,
+          "end": 2947
+        },
+        "quote": "A standard stablecoin payment is fast but leaves each company to run its own ramp."
+      },
+      "verified_same_TARGET": false
+    }
+  ],
+  "review_reason": "SEMANTIC_REVIEW_REQUIRED",
+  "semantic_review_method": "PENDING_AI_OR_MANUAL",
+  "annotation_method": null,
+  "annotator": null,
+  "annotated_at": null,
+  "source_document": {
+    "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+    "origin_url": "https://theloadstar.com/how-importers-are-using-stablecoins-to-pay-suppliers-on-time/",
+    "collected_at": "2026-12-07T02:56:56.681301+00:00",
+    "origin_id": "https://theloadstar.com/how-importers-are-using-stablecoins-to-pay-suppliers-on-time/#article",
+    "canonical_url": "https://theloadstar.com/how-importers-are-using-stablecoins-to-pay-suppliers-on-time/",
+    "origin_publisher": "The Loadstar",
+    "published_at": "2026-12-07T00:01:55+00:00",
+    "published_at_raw": "2026-12-07T00:01:55+00:00",
+    "publication_precision": "TIMESTAMP",
+    "acquired_at": "2026-12-07T02:58:48.453335+00:00",
+    "available_at": "2026-12-07T02:58:48.453335+00:00",
+    "body": "By Jonathan Cumberlidge, CEO, Sentvia\n7 December 2026\nThe problem: the one part of the shipment you can’t schedule\nEverything about a shipment can be booked in advance except the payment. The vessel has a sailing date, the haulier has a slot, the supplier has a loading window — and the wire arrives when it arrives.\nTake a German homewares importer with a $180,000 balance to settle before its Dubai supplier will load a container. The container is booked on Friday’s sailing; if the payment is late, the goods wait a week for the next one. The invoice is in dollars, the supplier wants dirhams, and the funds have been sitting in the importer’s account since Tuesday.\nUnder the purchase terms, the importer can authorise payment only after final inspection at 3pm Dubai time on Thursday. The supplier has agreed the net dirham amount that settles the invoice and needs it before the haulier’s Thursday collection.\nThe payment is the slow part, and slow by design: the dollars pass through a chain of correspondent banks, each with a cut-off and a chance to take a cut, and the dirhams only exist at the end of it.\nStablecoins have (nearly) solved cross-border payments\nThe chain of correspondent banks is the problem stablecoins were always supposed to fix, and on the transfer itself they do. A payment in them is a single hop between two companies: minutes, at any hour, for cents in network fees.\nThis is a genuine and growing reality — the value of cross-border business payments made in stablecoins grew an estimated 69% in 2025, a figure that counts company payments, not trading volume.\nSo why has the importer not been using them?\nTwo things stood in the way. The first was trust: a dollar that exists as a token is only worth a dollar if something real sits behind it, and for years there was no easy way for a finance director to check that there was. That has changed. The large issuers publish reserve reports, and in a growing number of jurisdictions issuing a stablecoin is a licensed activity with a supervisor attached.\nThe second was the on- and off-ramps. Until recently the transfer was the only part that worked. Getting money onto the stablecoin rail meant opening an account at an exchange and holding tokens. Getting it off again meant the supplier doing the same in their own market, at whatever rate they could find, and explaining it to their own bank. For a business that ships goods for a living, that was a reasonable place to stop. The friction had not gone anywhere, it had just moved.\nNow the on- and off-ramps are part of the payment\nA hybrid fiat-and-stablecoin arrangement leaves the transfer exactly as it is and puts both ramps inside the payment, so neither company has to build one. That is what has changed, and it is recent enough that most importers have not been offered it yet.\nA wire waits on the correspondent chain. A standard stablecoin payment is fast but leaves each company to run its own ramp. Only the hybrid avoids both.\nWhat that looks like for this payment\nDone properly, it does not look like crypto at either end. The importer keeps a dollar balance in an account with the provider and tops it up from its usual bank, as it would any operating account. When the inspection clears at 3pm on Thursday, it approves the payment from that balance. The provider buys USDT with the dollars, sends it over a public payment network instead of through the correspondent chain, and sells it for dirhams at the far end. The supplier is paid by local transfer into the bank account it already has.\nBoth payments leave at the same moment. The wire reaches the supplier days later and short of the invoice; the hybrid pays dirhams into the supplier’s own account.\nThe stablecoin leg runs around the clock; the bank deposit still depends on the provider’s payment checks and the receiving bank’s payout hours.\nHow to test the waters\nThe reason any old paradigm sticks around is uncertainty and inertia. So start with a test to build confidence.\nYour first step is to identify proven stablecoin providers. Then narrow down to those that run both ramps for you, taking your currency in and paying out the supplier’s currency. If either company would have to hold tokens, keep looking.\nOnce you have your provider, pick a supplier on a route where the money is routinely the slowest part of the shipment, and run one payment to them. One payment is enough to see the difference. For a fuller walk-through of how the hybrid model works, see the Shippers’ Guide to Stablecoin Payments .\nSentvia Services Ltd is registered with the Bank of Canada under the Retail Payment Activities Act and is a registered money services business with FINTRAC (MSB C100000474). Both registrations are on public registers: sentvia.com/compliance\nThis article was sponsored by Sentvia.",
+    "body_sha256": "43cbb859dccf16273a8e9e3eb5073efff058d0da8ba7bf6e12ff3935b31673b8",
+    "version": "43cbb859dccf16273a8e9e3eb5073efff058d0da8ba7bf6e12ff3935b31673b8",
+    "raw_sha256": "f49eceb0c6a82d0965e7aa1b9057cd490a777e058c9da0a46fa1699d1386a706",
+    "checks": {
+      "http_success": true,
+      "original_identity": true,
+      "publisher_observed": true,
+      "attribution_consistent": true,
+      "original_publication": true,
+      "available_at_recorded": true,
+      "full_accessible_body": true,
+      "not_republication": true,
+      "body_hash_matches": true,
+      "publication_before_acquisition": true
+    },
+    "provenance": "PASS",
+    "provenance_verified": true,
+    "provenance_blockers": [],
+    "body_status": "FULL",
+    "raw_path": "var/new-precursors/raw/f49eceb0c6a82d0965e7aa1b9057cd490a777e058c9da0a46fa1699d1386a706.html",
+    "status": "CAPTURED",
+    "scope_reader_version": "source-scope-reader-5",
+    "scope_read_mode": "LIVE_FRESH",
+    "excluded_page_regions": [],
+    "retained_collection_events": [
+      {
+        "event_id": "b86d6424537d4d8cf81f3590ec8767250ca58b8b39782f32769de9a391173392",
+        "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+        "kind": "ORDER",
+        "event_types": [
+          "ORDER"
+        ],
+        "role": "DEMAND",
+        "locator": {
+          "start": 670,
+          "end": 789
+        },
+        "source_quote": "Under the purchase terms, the importer can authorise payment only after final inspection at 3pm Dubai time on Thursday.",
+        "scope": {},
+        "window": null,
+        "quantity": "UNKNOWN",
+        "unit": "UNKNOWN",
+        "basis": "UNKNOWN",
+        "qualified": false,
+        "coverage_complete": false,
+        "incremental": false,
+        "pending": false,
+        "demand_status": "UNKNOWN",
+        "field_references": {},
+        "scope_reader_version": "source-scope-reader-5",
+        "scope_unknowns": {
+          "product": "NO_UNAMBIGUOUS_SOURCE_BOUND_PRODUCT",
+          "specification": "NO_UNAMBIGUOUS_SOURCE_BOUND_SPECIFICATION",
+          "region": "NO_UNAMBIGUOUS_SOURCE_BOUND_REGION",
+          "customer_group": "NO_UNAMBIGUOUS_SOURCE_BOUND_CUSTOMER_GROUP",
+          "supply_pool": "NO_UNAMBIGUOUS_SOURCE_BOUND_SUPPLY_POOL"
+        },
+        "missing_scope": [
+          "product",
+          "specification",
+          "region",
+          "customer_group",
+          "supply_pool"
+        ],
+        "future_period": {
+          "start": "UNKNOWN",
+          "end": "UNKNOWN"
+        },
+        "raw_period_references": [],
+        "temporal_facts": {
+          "version": "source-temporal-reader-3",
+          "periods": [],
+          "quantities": [],
+          "financial_amounts_not_output": [],
+          "relief": [],
+          "unknown_reasons": [
+            "NO_PHYSICAL_QUANTITY",
+            "NO_SOURCE_PERIOD"
+          ]
+        }
+      },
+      {
+        "event_id": "b0c6da154168d668985f80ebc512688d9125552b7c2c87df0bfab5598b525065",
+        "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+        "kind": "RAMP",
+        "event_types": [
+          "RAMP"
+        ],
+        "role": "SUPPLY",
+        "locator": {
+          "start": 2865,
+          "end": 2947
+        },
+        "source_quote": "A standard stablecoin payment is fast but leaves each company to run its own ramp.",
+        "scope": {},
+        "window": null,
+        "quantity": "UNKNOWN",
+        "unit": "UNKNOWN",
+        "basis": "UNKNOWN",
+        "qualified": false,
+        "coverage_complete": false,
+        "incremental": false,
+        "pending": false,
+        "demand_status": "UNKNOWN",
+        "field_references": {},
+        "scope_reader_version": "source-scope-reader-5",
+        "scope_unknowns": {
+          "product": "NO_UNAMBIGUOUS_SOURCE_BOUND_PRODUCT",
+          "specification": "NO_UNAMBIGUOUS_SOURCE_BOUND_SPECIFICATION",
+          "region": "NO_UNAMBIGUOUS_SOURCE_BOUND_REGION",
+          "customer_group": "NO_UNAMBIGUOUS_SOURCE_BOUND_CUSTOMER_GROUP",
+          "supply_pool": "NO_UNAMBIGUOUS_SOURCE_BOUND_SUPPLY_POOL"
+        },
+        "missing_scope": [
+          "product",
+          "specification",
+          "region",
+          "customer_group",
+          "supply_pool"
+        ],
+        "future_period": {
+          "start": "UNKNOWN",
+          "end": "UNKNOWN"
+        },
+        "raw_period_references": [],
+        "temporal_facts": {
+          "version": "source-temporal-reader-3",
+          "periods": [],
+          "quantities": [],
+          "financial_amounts_not_output": [],
+          "relief": [],
+          "unknown_reasons": [
+            "NO_PHYSICAL_QUANTITY",
+            "NO_SOURCE_PERIOD"
+          ]
+        }
+      }
+    ],
+    "precursor_events": [
+      {
+        "event_id": "b86d6424537d4d8cf81f3590ec8767250ca58b8b39782f32769de9a391173392",
+        "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+        "kind": "ORDER",
+        "event_types": [
+          "ORDER"
+        ],
+        "role": "DEMAND",
+        "locator": {
+          "start": 670,
+          "end": 789
+        },
+        "source_quote": "Under the purchase terms, the importer can authorise payment only after final inspection at 3pm Dubai time on Thursday.",
+        "scope": {},
+        "window": null,
+        "quantity": "UNKNOWN",
+        "unit": "UNKNOWN",
+        "basis": "UNKNOWN",
+        "qualified": false,
+        "coverage_complete": false,
+        "incremental": false,
+        "pending": false,
+        "demand_status": "UNKNOWN",
+        "field_references": {},
+        "scope_reader_version": "source-scope-reader-5",
+        "scope_unknowns": {
+          "product": "NO_UNAMBIGUOUS_SOURCE_BOUND_PRODUCT",
+          "specification": "NO_UNAMBIGUOUS_SOURCE_BOUND_SPECIFICATION",
+          "region": "NO_UNAMBIGUOUS_SOURCE_BOUND_REGION",
+          "customer_group": "NO_UNAMBIGUOUS_SOURCE_BOUND_CUSTOMER_GROUP",
+          "supply_pool": "NO_UNAMBIGUOUS_SOURCE_BOUND_SUPPLY_POOL"
+        },
+        "missing_scope": [
+          "product",
+          "specification",
+          "region",
+          "customer_group",
+          "supply_pool"
+        ],
+        "future_period": {
+          "start": "UNKNOWN",
+          "end": "UNKNOWN"
+        },
+        "raw_period_references": [],
+        "temporal_facts": {
+          "version": "source-temporal-reader-3",
+          "periods": [],
+          "quantities": [],
+          "financial_amounts_not_output": [],
+          "relief": [],
+          "unknown_reasons": [
+            "NO_PHYSICAL_QUANTITY",
+            "NO_SOURCE_PERIOD"
+          ]
+        }
+      },
+      {
+        "event_id": "b0c6da154168d668985f80ebc512688d9125552b7c2c87df0bfab5598b525065",
+        "document_id": "6e98aad3-377b-4974-b596-5c7f7a5f3d3b",
+        "kind": "RAMP",
+        "event_types": [
+          "RAMP"
+        ],
+        "role": "SUPPLY",
+        "locator": {
+          "start": 2865,
+          "end": 2947
+        },
+        "source_quote": "A standard stablecoin payment is fast but leaves each company to run its own ramp.",
+        "scope": {},
+        "window": null,
+        "quantity": "UNKNOWN",
+        "unit": "UNKNOWN",
+        "basis": "UNKNOWN",
+        "qualified": false,
+        "coverage_complete": false,
+        "incremental": false,
+        "pending": false,
+        "demand_status": "UNKNOWN",
+        "field_references": {},
+        "scope_reader_version": "source-scope-reader-5",
+        "scope_unknowns": {
+          "product": "NO_UNAMBIGUOUS_SOURCE_BOUND_PRODUCT",
+          "specification": "NO_UNAMBIGUOUS_SOURCE_BOUND_SPECIFICATION",
+          "region": "NO_UNAMBIGUOUS_SOURCE_BOUND_REGION",
+          "customer_group": "NO_UNAMBIGUOUS_SOURCE_BOUND_CUSTOMER_GROUP",
+          "supply_pool": "NO_UNAMBIGUOUS_SOURCE_BOUND_SUPPLY_POOL"
+        },
+        "missing_scope": [
+          "product",
+          "specification",
+          "region",
+          "customer_group",
+          "supply_pool"
+        ],
+        "future_period": {
+          "start": "UNKNOWN",
+          "end": "UNKNOWN"
+        },
+        "raw_period_references": [],
+        "temporal_facts": {
+          "version": "source-temporal-reader-3",
+          "periods": [],
+          "quantities": [],
+          "financial_amounts_not_output": [],
+          "relief": [],
+          "unknown_reasons": [
+            "NO_PHYSICAL_QUANTITY",
+            "NO_SOURCE_PERIOD"
+          ]
+        }
+      }
+    ],
+    "objective_version": "bct-objective-1",
+    "objective_sha256": "0b2de0186c92fa0c5466539b42cdf5a4fba164a7c9fb62092e396cb4ebe0cff7"
+  },
+  "EARLY_success": false,
+  "objective_version": "bct-objective-1",
+  "objective_sha256": "0b2de0186c92fa0c5466539b42cdf5a4fba164a7c9fb62092e396cb4ebe0cff7",
+  "record_sha256": "0c4636b0e5ae4a1f36a2e56e34c1fc3566dca5b97438094e03312e3c40c1f937"
+}
