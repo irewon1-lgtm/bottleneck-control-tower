@@ -20,6 +20,8 @@ on:
       - 'config/**'
       - '!config/bct-operating-release.json'
       - 'docs/**'
+  schedule:
+    - cron: '23 1 * * *'  # 10:23 KST; only renew when the proof is missing or near expiry.
   workflow_run:
     workflows: [BCT recovery storage gates]
     types: [completed]
@@ -40,7 +42,7 @@ concurrency:
 
 jobs:
   dispatch-current-gates:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:
@@ -49,7 +51,49 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'schedule'
+        with:
+          persist-credentials: false
+      - name: Check the recorded proof for expiry without granting approval
+        id: proof-health
+        if: github.event_name == 'schedule'
+        run: |
+          python3 - <<'PYCODE'
+          import datetime as dt
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+
+          receipt = json.loads(Path('config/bct-operating-release.json').read_text())
+          artifact_id = receipt['artifact_id']
+          if type(artifact_id) is not int or artifact_id < 1:
+              raise ValueError('Invalid recorded Gate artifact ID')
+          result = subprocess.run(
+              ['gh', 'api', 'repos/'+os.environ['GITHUB_REPOSITORY']+
+               '/actions/artifacts/'+str(artifact_id)],
+              capture_output=True, text=True, timeout=25)
+          if result.returncode:
+              if not re.search(r'\(HTTP 404\)\s*$', result.stderr):
+                  raise RuntimeError('Could not check recorded proof; no new Gate dispatched')
+              due = True
+          else:
+              meta = json.loads(result.stdout)
+              if (meta['id'] != artifact_id
+                      or meta['workflow_run']['id'] != receipt['gate_run_id']
+                      or meta['digest'] != 'sha256:'+receipt['artifact_sha256']
+                      or type(meta['expired']) is not bool):
+                  raise ValueError('Recorded proof metadata does not match its release receipt')
+              expiry = dt.datetime.fromisoformat(meta['expires_at'].replace('Z', '+00:00'))
+              due = meta['expired'] or expiry <= dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=7)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('renew='+str(due).lower()+'\n')
+          print('Fresh Gate required.' if due else 'Recorded proof has more than seven days left.')
+          PYCODE
       - name: Request actual current-main Gate 0–6, never full_pipeline
+        if: github.event_name == 'push' || steps.proof-health.outputs.renew == 'true'
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/gates-request.json" <<'JSON'
