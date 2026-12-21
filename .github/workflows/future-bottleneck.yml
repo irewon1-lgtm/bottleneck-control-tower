@@ -50,10 +50,7 @@ jobs:
         run: |
           git fetch --no-tags origin data
           mkdir -p "$RUNNER_TEMP/recovery-input" "$RUNNER_TEMP/recovery-output"
-          for name in canonical.sqlite3 canonical.previous.sqlite3 state.json; do
-            git show "FETCH_HEAD:$name" > "$RUNNER_TEMP/recovery-input/$name"
-          done
-          python .github/scripts/rss_state.py load "$RUNNER_TEMP/recovery-input" "$RUNNER_TEMP/recovery.sqlite3"
+          python .github/scripts/rss_state.py load-ref "FETCH_HEAD" "$RUNNER_TEMP/recovery.sqlite3"
           sha256sum "$RUNNER_TEMP/recovery.sqlite3" > "$RUNNER_TEMP/recovery-db.sha256"
           python - <<'PYCODE'
           import os,json
@@ -113,10 +110,7 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin data
           mkdir -p "$RUNNER_TEMP/future-input" "$RUNNER_TEMP/future-output"
-          for name in canonical.sqlite3 canonical.previous.sqlite3 state.json; do
-            git show "FETCH_HEAD:$name" > "$RUNNER_TEMP/future-input/$name"
-          done
-          python .github/scripts/rss_state.py load "$RUNNER_TEMP/future-input" "$RUNNER_TEMP/future.sqlite3"
+          python .github/scripts/rss_state.py load-ref "FETCH_HEAD" "$RUNNER_TEMP/future.sqlite3"
           sha256sum "$RUNNER_TEMP/future.sqlite3" > "$RUNNER_TEMP/future-db.sha256"
           prior=$(git ls-remote origin refs/heads/future-bottleneck-data | cut -f1)
           if [[ -n "$prior" ]]; then

@@ -65,18 +65,14 @@ def collect(root, document_ids):
             or any(not isinstance(i, str) or not i for i in document_ids)):
         raise ValueError('LIVE selection must contain 1..20 unique document IDs')
     root = Path(root)
-    source = root / 'source'
-    source.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['git', 'fetch', '--no-tags', 'origin', 'data'], check=True)
+    root.mkdir(parents=True, exist_ok=True)
+    subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', 'data'], check=True)
     revision = subprocess.check_output(['git', 'rev-parse', 'FETCH_HEAD'], text=True).strip()
-    for name in ('canonical.sqlite3', 'canonical.previous.sqlite3', 'state.json'):
-        with (source / name).open('xb') as stream:
-            subprocess.run(['git', 'show', f'{revision}:{name}'], stdout=stream, check=True)
     spec = importlib.util.spec_from_file_location('rss_state', '.github/scripts/rss_state.py')
     transfer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(transfer)
     db_path = root / 'live.sqlite3'
-    transfer.load(source, db_path)
+    transfer.load_ref(revision, db_path)
     before = hashlib.sha256(db_path.read_bytes()).hexdigest()
     with sqlite3.connect(f'file:{db_path.resolve()}?mode=ro', uri=True) as db:
         active = {r[0] for r in db.execute("SELECT id FROM radar_items WHERE status='active'")}

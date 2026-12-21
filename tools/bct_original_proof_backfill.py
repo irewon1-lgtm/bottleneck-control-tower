@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import sqlite3
 import subprocess
+import sys
 from urllib.parse import urlsplit
 
 from bct.future_body import verified_source_metadata
@@ -146,7 +147,7 @@ def stage():
     cmd("git","fetch","--no-tags","--depth=1","origin",collection_sha,timeout=160)
     state=json.loads(cmd("git","show",collection_sha+":state.json"))
     db_path=root/"canonical.sqlite3"
-    db_path.write_bytes(cmd("git","show",collection_sha+":canonical.sqlite3",timeout=160))
+    cmd(sys.executable, ".github/scripts/rss_state.py", "load-ref", collection_sha, str(db_path), timeout=160)
     if hashlib.sha256(db_path.read_bytes()).hexdigest()!=state["sha256"]:
         raise ValueError("BCT_CANONICAL_RSS_SHA_MISMATCH")
     with sqlite3.connect(f"file:{db_path.resolve()}?mode=ro&immutable=1",uri=True) as db:

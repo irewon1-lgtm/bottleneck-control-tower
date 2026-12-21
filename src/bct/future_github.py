@@ -448,7 +448,7 @@ class GitHubTransport(LegacyGitHubTransport):
         if path not in ('future-candidates.json', 'future-tracking.json'):
             raise ValueError('unapproved sidecar path')
         raw = _raw(document)
-        fields, chunks = _shards(document) if len(raw) * 4 // 3 > MAX_REQUEST_BYTES - 1024 else (None, [])
+        fields, chunks = _shards(document) if len(raw) * 4 // 3 > MAX_REQUEST_BYTES - 1024 else ([], [])
         entries = []
         if chunks:
             known = {p['sha256']: p for p in previous.get('shards', [])}

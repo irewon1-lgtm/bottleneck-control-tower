@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
+import sys
 import traceback
 import time
 from typing import Any
@@ -98,7 +99,8 @@ def main():
             print(json.dumps({'snapshot_fetch': report['snapshot_fetches'][-1]}), flush=True)
         report['baseline_heads'] = refs
         database = root / 'canonical.sqlite3'
-        database.write_bytes(subprocess.check_output(['git', 'show', refs['data'] + ':canonical.sqlite3']))
+        subprocess.run([sys.executable, '.github/scripts/rss_state.py',
+                        'load-ref', refs['data'], str(database)], check=True)
         con = sqlite3.connect('file:' + str(database) + '?mode=ro', uri=True)
         if con.execute('pragma integrity_check').fetchall() != [('ok',)]:
             raise RuntimeError('canonical database integrity failure')

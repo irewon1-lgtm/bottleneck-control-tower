@@ -45,3 +45,44 @@ def test_corruption_or_missing_snapshot_cannot_reset_database(tmp_path):
     assert not (tmp_path / "restored.sqlite3").exists()
     with pytest.raises(ValueError, match="hash mismatch"):
         rss_state.save(live, branch, "2")
+
+
+def test_large_snapshot_round_trips_through_pinned_git_commit(tmp_path, monkeypatch):
+    import subprocess
+
+    branch = tmp_path / "data"
+    branch.mkdir()
+    monkeypatch.chdir(branch)
+    def git(*args):
+        return subprocess.check_output(["git", *args], text=True).strip()
+    git("init", "-q")
+    live = tmp_path / "live.sqlite3"
+    with sqlite3.connect(live) as db:
+        db.execute("CREATE TABLE radar_items (name TEXT PRIMARY KEY, payload BLOB)")
+        db.execute("INSERT INTO radar_items VALUES ('prior', NULL)")
+    baseline = rss_state.save(live, branch, "1")
+    git("add", ".")
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "legacy")
+    pinned = git("rev-parse", "HEAD")
+    rss_state.load_ref(pinned, tmp_path / "legacy.sqlite3")
+    with sqlite3.connect(live) as db:
+        db.execute("INSERT INTO radar_items VALUES ('new', zeroblob(106000000))")
+    assert live.stat().st_size > 104857600
+    state = rss_state.save(live, branch, "2")
+    assert state["previous_sha256"] == baseline["sha256"]
+    assert state["previous_radar_items"] == 1
+    assert not (branch / "canonical.sqlite3").exists()
+    parts = sorted(branch.glob("canonical.sqlite3.part-*"))
+    assert len(parts) == 2
+    assert all(part.stat().st_size < 100_000_000 for part in parts)
+    git("add", "-A", "--", "canonical*.sqlite3*", "state.json")
+    git("-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "-qm", "split")
+    target = tmp_path / "readback.sqlite3"
+    rss_state.load_ref(git("rev-parse", "HEAD"), target)
+    assert rss_state.digest(target) == state["sha256"]
+    assert rss_state.count_and_check(target) == 2
+    (branch / parts[-1]).unlink()
+    rejected = tmp_path / "must-not-exist.sqlite3"
+    with pytest.raises(ValueError, match="hash mismatch"):
+        rss_state.load(branch, rejected)
+    assert not rejected.exists()
