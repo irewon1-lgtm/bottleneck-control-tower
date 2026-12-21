@@ -5,7 +5,7 @@ an AI model caller or an alternate operating sidecar. No article body/quotes
 or private CPU output may enter its durable ledger or dashboard projection.
 """
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path

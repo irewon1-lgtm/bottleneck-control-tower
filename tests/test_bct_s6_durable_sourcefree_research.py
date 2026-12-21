@@ -145,7 +145,11 @@ class DurableResearchLedgerTest(TestCase):
         with tempfile.TemporaryDirectory() as temp:
             a,b=pair(temp)
             with sqlite3.connect(a/"s6-research-sourcefree.sqlite3") as db:
-                db.execute("UPDATE research_facts SET payload='{}' LIMIT 1")
+                updated = db.execute(
+                    "UPDATE research_facts SET payload='{}' WHERE fact_sha = "
+                    "(SELECT fact_sha FROM research_facts ORDER BY fact_sha LIMIT 1)"
+                )
+                self.assertEqual(updated.rowcount, 1)
             s=json.loads((a/"s6-research-summary.json").read_text())
             s["sqlite_sha256"]=r.sha((a/"s6-research-sourcefree.sqlite3").read_bytes())
             (a/"s6-research-summary.json").write_text(r.canonical(s))
