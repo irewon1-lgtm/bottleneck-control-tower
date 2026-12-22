@@ -271,6 +271,21 @@ def _cmd(argv, *, cwd, timeout=180, output=None):
     return None
 
 
+def _read_canonical(repo, commit, target):
+    """Stream the legacy file or exactly ordered chunks from one Git commit."""
+    names = _cmd(["git", "ls-tree", "--name-only", "-z", commit], cwd=repo).split(b"\0")
+    base = b"canonical.sqlite3"
+    parts = sorted(name for name in names if name.startswith(base + b".part-"))
+    if (parts and (base in names or parts != [base + f".part-{i:06d}".encode()
+                                              for i in range(len(parts))])
+            or not parts and base not in names):
+        raise ValueError("RSS_DB_PARTS_INVALID")
+    with target.open("xb") as stream:
+        for name in parts or [base]:
+            subprocess.run(["git", "cat-file", "blob", commit + ":" + name.decode("ascii")],
+                           cwd=repo, check=True, stdout=stream, stderr=subprocess.PIPE, timeout=180)
+
+
 def build_from_public_branch(repo):
     """Read pinned existing public data ref. No token, DB or raw body is published."""
     repo = Path(repo).resolve()
@@ -279,10 +294,9 @@ def build_from_public_branch(repo):
         _cmd(["git", "fetch", "--no-tags", "--depth=1", "origin", "refs/heads/data"],
              cwd=repo, timeout=210)
         data_commit = _cmd(["git", "rev-parse", "FETCH_HEAD"], cwd=repo).decode().strip()
-        state = json.loads(_cmd(["git", "show", "FETCH_HEAD:state.json"], cwd=repo))
+        state = json.loads(_cmd(["git", "show", data_commit + ":state.json"], cwd=repo))
         db_path = scratch / "canonical.sqlite3"
-        _cmd(["git", "show", "FETCH_HEAD:canonical.sqlite3"], cwd=repo,
-             timeout=180, output=db_path)
+        _read_canonical(repo, data_commit, db_path)
         artifact_dir = scratch / "artifact"
         artifact_dir.mkdir()
         repo_name = os.environ.get("GITHUB_REPOSITORY", "irewon1-lgtm/bottleneck-control-tower")
