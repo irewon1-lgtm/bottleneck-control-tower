@@ -48,7 +48,8 @@ def cpu_report(path, run_id):
     safe,raw=read_report(path,run_id)
     if raw.get("state") in STATES:
         safe["state"]=raw["state"]
-    safe.update(numbers(raw,("actual_returned_native_calls","model_calls","paid_fallback_calls","completed_delta","attempted","duplicate_auto_reviews")))
+    safe.update(numbers(raw,("actual_returned_native_calls","model_calls","paid_fallback_calls","completed_delta","attempted","duplicate_auto_reviews",
+                             "native_parallel_slots","peak_inflight_completions","actual_batch_elapsed_ms")))
     safe.update(boolean_fields(raw,("summary_saved","source_records_unchanged")))
     safe["counts"]=nested_numbers(raw,"counts",STATES)
     rows=raw.get("results")

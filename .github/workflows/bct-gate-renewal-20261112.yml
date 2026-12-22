@@ -280,12 +280,12 @@ jobs:
         run: |
           set -euo pipefail
           cat > "$RUNNER_TEMP/candidates-request.json" <<'JSON'
-          {"ref":"main","inputs":{"backlog_body_recovery":false}}
+          {"ref":"main","inputs":{"backlog_body_recovery":false,"native_parallel_reads":"2"}}
           JSON
           gh api --method POST \
             "repos/$GITHUB_REPOSITORY/actions/workflows/future-bottleneck.yml/dispatches" \
             --input "$RUNNER_TEMP/candidates-request.json" >/dev/null
-          echo 'Guarded CPU workflow requested; successful mixed processing is not yet proven.'
+          echo 'Guarded CPU two-slot pilot requested; native overlap and speed are not yet proven.'
       - name: Trigger exact attested-main S7 preview
         if: ${{ !cancelled() && steps.attest.outputs.published == 'true' }}
         env:

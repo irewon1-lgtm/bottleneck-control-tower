@@ -35,6 +35,7 @@ def test_public_receipt_excludes_all_untrusted_text_even_on_failure(tmp_path):
     (a/'automatic-reader-report.json').write_text(json.dumps({
         'run_id':'123','state':'FINISHED','model_calls':5,'actual_returned_native_calls':5,
         'counts':{'SUCCESS':5,sentinel:8},'summary_saved':True,'source_records_unchanged':True,
+        'native_parallel_slots':2,'peak_inflight_completions':2,'actual_batch_elapsed_ms':180000,
         'results':[{'document_id':'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','body_sha256':'a'*64,
                     'state':'SUCCESS','review_id':sentinel,'reason':sentinel,'body':sentinel},
                    {'document_id':sentinel,'body_sha256':sentinel,'state':sentinel}]}))
@@ -48,6 +49,9 @@ def test_public_receipt_excludes_all_untrusted_text_even_on_failure(tmp_path):
     assert sentinel not in encoded
     assert out['job_status']=='failure'
     assert out['cpu']['actual_returned_native_calls']==5
+    assert out['cpu']['native_parallel_slots']==2
+    assert out['cpu']['peak_inflight_completions']==2
+    assert out['cpu']['actual_batch_elapsed_ms']==180000
     assert out['cpu']['counts']=={'SUCCESS':5}
     assert out['cpu']['results']==[{'document_id':'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
                                    'body_sha256':'a'*64,'state':'SUCCESS'}]
