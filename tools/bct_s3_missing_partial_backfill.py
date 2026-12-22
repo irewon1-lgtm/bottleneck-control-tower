@@ -269,7 +269,7 @@ def stage():
                   tracking_path=t, cache_dir=root/"private-source-body",
                   document_ids=requested, trigger="SCHEDULED",
                   trigger_id="bct-scheduled-original-proof-s3-triage-"+os.environ["GITHUB_RUN_ID"],
-                  patch_output=patch)
+                  patch_output=patch, document_only_patch=True)
     changed = json.loads(patch.read_text())
     modified = changed["patch"]["results"]
     if set(modified) != requested or outcome["summary"]["processed_this_run"] != len(requested):

@@ -235,7 +235,7 @@ def stage():
     result=run(db_path,candidate_file,limit=len(ids),workers=4,
         tracking_path=tracking_file,cache_dir=root/"private-body",
         document_ids=ids,trigger="SCHEDULED",trigger_id=operation_key,
-        patch_output=patch_file)
+        patch_output=patch_file,document_only_patch=True)
     change=json.loads(patch_file.read_text())
     modified=change["patch"]["results"]
     if not modified or not set(modified).issubset(set(ids)):
