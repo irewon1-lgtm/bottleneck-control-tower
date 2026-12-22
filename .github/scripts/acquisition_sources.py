@@ -11,7 +11,10 @@ import stat
 import tempfile
 import zipfile
 
-MAX_STATE = 4 * 1024**3
+# Checkpoint 49096332558 restored 4,293,007,801 bytes, leaving under 2 MiB.
+# Preserve new original evidence without removing the fixed expansion ceiling
+# or the independent free-disk reservation.
+MAX_STATE = 5 * 1024**3
 MAX_DELTA = 128 * 1024**2
 MAX_METADATA_SCAN = 128 * 1024**2
 DISK_RESERVE = 2 * 1024**3
@@ -92,7 +95,7 @@ def restore_state(archive, destination, *, max_expanded=MAX_STATE):
                 raise ValueError('ACQUISITION_ENCRYPTED_OR_DUPLICATE_MEMBER')
             selected[name] = entry; size += entry.file_size
         if size > max_expanded:
-            raise ValueError('ACQUISITION_EXPANDED_LIMIT')
+            raise ValueError(f'ACQUISITION_EXPANDED_LIMIT: declared={size} limit={max_expanded}')
         if shutil.disk_usage(destination.parent).free < size + DISK_RESERVE:
             raise ValueError('ACQUISITION_INSUFFICIENT_DISK')
         with tempfile.TemporaryDirectory(prefix='acquisition-state-', dir=destination.parent) as tmp:
