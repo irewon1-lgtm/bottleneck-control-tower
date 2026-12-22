@@ -62,7 +62,7 @@ def status():
         }
     })
 
-def fixture(base,settings=None):
+def fixture(base,settings=None,live_count=12):
     root=Path(base)/"site"
     (root/"api").mkdir(parents=True)
     root.joinpath("app.js").write_text("console.log('existing');")
@@ -70,12 +70,24 @@ def fixture(base,settings=None):
 <!doctype html><nav class="bct-tabs" aria-label="주요 화면">
         <a href="#candidates" data-nav="candidates">검토 중인 변화</a>
 </nav><script src="./app.js" defer></script>""")
+    sidecar="a"*40
+    records=[{"url":f"https://example.com/article/{i}","body_sha256":format(i,"064x"),
+              "industry":"civilian","verification":"ORIGINAL_PUBLISHER_AND_BODY_VERIFIED_UNPAIRED",
+              "confirmed_future_shortage":False} for i in range(live_count)]
+    bridge={"source_records":records,"source_verified_sector_count":live_count,
+            "classification":"VERIFIED_ORIGINAL_RESEARCH_OBSERVATIONS_NOT_PROVEN_SHORTAGES",
+            "sidecar_commit":sidecar}
     dashboard={
         "counts":{"evidence":511,"future_candidates":{"S1":0,"S2":0,"S3":0}},
         "records":[{"id":format(i,"064x"),"category":"discovery"} for i in range(511)],
         "historical_data_at":o.HIST_DATE,
-        "sector_rankings":{"ranked_record_count":508},
-        "sector_rankings_live":{"new_original_verified":12,
+        "sector_rankings":{"ranked_record_count":508,"rows":[{"name":"civilian","evidence_count":508}]},
+        "rss_research_evidence":bridge,
+        "sector_rankings_live":{"new_original_verified":live_count,
+                                "source_sidecar_commit":sidecar,
+                                "historical_source_rows":508,
+                                "ranked_record_count":508+live_count,
+                                "rows":[{"name":"civilian","evidence_count":508+live_count,"rss_verified_count":live_count}],
                                 "no_verified_supply_shortage_promoted":True},
         "publication":{"code_commit":"ce1c28ce20ea0dbccaef14794a03e81f0061eec3"}
     }
@@ -85,7 +97,10 @@ def fixture(base,settings=None):
     manifest={"code_commit":dashboard["publication"]["code_commit"],
               "site_type":"PUBLIC_STATIC_READ_ONLY",
               "evidence_count":1703,
-              "dashboard_sha256":o.hash_bytes(raw)}
+              "dashboard_sha256":o.hash_bytes(raw),
+              "rss_research_verified_source_records":live_count,
+              "rss_research_sidecar_commit":sidecar,
+              "rss_research_sha256":o.hash_bytes((json.dumps(bridge,ensure_ascii=False,allow_nan=False,separators=(",",":"))+"\n").encode())}
     (root/"build-manifest.json").write_text(json.dumps(manifest))
     statuspath=Path(base)/"status.json"
     statuspath.write_text(json.dumps(status(),ensure_ascii=False))
@@ -111,6 +126,36 @@ class S7SafePagesOverlay(unittest.TestCase):
             for f,b in old.items():self.assertEqual((site/f).read_bytes(),b)
             with self.assertRaisesRegex(ValueError,"DUPLICATE_RESEARCH_OVERLAY"):
                 o.build(site,st,MAIN,43875515509)
+
+    def test_live_count_can_advance_without_changing_frozen_proof(self):
+        for count in (12,15,0,27):
+            with self.subTest(count=count), tempfile.TemporaryDirectory() as temp:
+                site,st=fixture(temp,live_count=count)
+                result=o.build(site,st,MAIN,43875515509)
+                self.assertEqual(result["historical_511"],511)
+                self.assertEqual(result["new_originals_verified"],18)
+                self.assertEqual(json.loads((site/"api/dashboard.json").read_text())["sector_rankings_live"]["new_original_verified"],count)
+
+    def test_unpaired_live_count_cannot_pass_on_inconsistent_input(self):
+        for kind in ("manifest_count","count","duplicate","shortage","generation","ranking"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp:
+                site,st=fixture(temp)
+                dp=site/"api/dashboard.json"; mp=site/"build-manifest.json"
+                data=json.loads(dp.read_text()); manifest=json.loads(mp.read_text())
+                b=data["rss_research_evidence"]; live=data["sector_rankings_live"]
+                if kind=="manifest_count": manifest["rss_research_verified_source_records"]=15
+                elif kind=="count": live["new_original_verified"]=15
+                elif kind=="duplicate": b["source_records"][1]=b["source_records"][0]
+                elif kind=="shortage": b["source_records"][0]["confirmed_future_shortage"]=True
+                elif kind=="generation": live["source_sidecar_commit"]="b"*40
+                elif kind=="ranking": live["rows"][0]["rss_verified_count"]=11
+                dp.write_text(json.dumps(data))
+                manifest["dashboard_sha256"]=o.hash_bytes(dp.read_bytes())
+                manifest["rss_research_sha256"]=o.hash_bytes((json.dumps(b,ensure_ascii=False,allow_nan=False,separators=(",",":"))+"\n").encode())
+                mp.write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError,"LIVE_SOURCE"):
+                    o.build(site,st,MAIN,43875515509)
+                self.assertFalse((site/"source-truth").exists())
 
     def test_immutable_pages_manifest_drift_fails(self):
         with tempfile.TemporaryDirectory() as temp:

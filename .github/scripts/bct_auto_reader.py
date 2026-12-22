@@ -218,7 +218,7 @@ def main():
                     return False  # Keep the full source pending, never truncate.
                 return reserve_fresh_event(item)
             report = run_worker(transport, 'future-candidates.json', 'future-tracking.json',
-                reader=reader, cache_dir=cache, limit=5, max_input_chars=12000,
+                reader=reader, cache_dir=cache, limit=5, max_input_chars=12000, recent_reserve=2,
                 source_eligible=ready, retry_failed=retry_confirmed,
                 review_mode='API_REVIEW', input_rate=0, output_rate=0)
         after_head = transport.last_commit or transport.head()

@@ -5,6 +5,7 @@ research records, and SHA-bound Pages manifest are immutable. Adds a small,
 self-contained read-only source-truth page and a navigation link only.
 """
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 from html import escape
 import hashlib
@@ -98,6 +99,64 @@ def status_contract(status, run_sha):
             "SOURCE_RUN_AND_DATA_GENERATION_NOT_BOUND")
     return status
 
+def live_source_contract(dashboard,manifest):
+    # Frozen S7 historical evidence (12 on its archived generation) is not
+    # the moving Pages evidence bridge; verify the latter against its own
+    # SHA-bound export without admitting any supply-shortage conclusions.
+    bridge=dashboard.get("rss_research_evidence",{})
+    live=dashboard.get("sector_rankings_live",{})
+    records=bridge.get("source_records")
+    sidecar=bridge.get("sidecar_commit")
+    require(isinstance(records,list) and isinstance(sidecar,str)
+            and SHA40.fullmatch(sidecar)
+            and sidecar==live.get("source_sidecar_commit")==manifest.get("rss_research_sidecar_commit")
+            and bridge.get("classification")=="VERIFIED_ORIGINAL_RESEARCH_OBSERVATIONS_NOT_PROVEN_SHORTAGES"
+            and manifest.get("rss_research_sha256")==hash_bytes(
+                (json.dumps(bridge,ensure_ascii=False,allow_nan=False,separators=(",",":"))+"\n").encode("utf-8")),
+            "LIVE_SOURCE_GENERATION_OR_HASH")
+    keys=set()
+    by_sector=Counter()
+    for record in records:
+        require(isinstance(record,dict),"LIVE_SOURCE_RECORD_FORMAT")
+        url=record.get("url")
+        body=record.get("body_sha256")
+        sector=record.get("industry")
+        require(isinstance(url,str) and url.startswith(("https://","http://"))
+                and isinstance(body,str) and SHA64.fullmatch(body)
+                and isinstance(sector,str) and bool(sector)
+                and record.get("verification")=="ORIGINAL_PUBLISHER_AND_BODY_VERIFIED_UNPAIRED"
+                and record.get("confirmed_future_shortage") is False,
+                "LIVE_SOURCE_RECORD_NOT_UNPAIRED_VERIFIED")
+        key=(url.split("#")[0],body,sector)
+        require(key not in keys,"LIVE_SOURCE_DUPLICATE_OBSERVATION")
+        keys.add(key)
+        by_sector[sector]+=1
+    count=len(keys)
+    require(all(type(v) is int and v==count for v in (
+                bridge.get("source_verified_sector_count"),live.get("new_original_verified"),
+                manifest.get("rss_research_verified_source_records")))
+            and live.get("historical_source_rows")==508
+            and live.get("ranked_record_count")==508+count
+            and live.get("no_verified_supply_shortage_promoted") is True,
+            "LIVE_SOURCE_COUNT_MISMATCH")
+    historic={}
+    for row in dashboard["sector_rankings"].get("rows",[]):
+        name=row.get("name"); n=row.get("evidence_count")
+        require(isinstance(name,str) and name not in historic
+                and type(n) is int and n>=0,"LIVE_SOURCE_HISTORIC_SECTOR_FORMAT")
+        historic[name]=n
+    seen=set()
+    require(sum(historic.values())==508 and isinstance(live.get("rows"),list),
+            "LIVE_SOURCE_HISTORIC_SECTOR_COUNT")
+    for row in live["rows"]:
+        name=row.get("name"); n=row.get("evidence_count"); v=row.get("rss_verified_count")
+        require(isinstance(name,str) and name not in seen
+                and type(n) is int and type(v) is int
+                and v==by_sector[name] and n==historic.get(name,0)+v,
+                "LIVE_SOURCE_SECTOR_COUNT_MISMATCH")
+        seen.add(name)
+    require(seen==set(historic)|set(by_sector),"LIVE_SOURCE_SECTORS_NOT_IDENTICAL")
+
 def legacy_contract(root,status):
     manifest=json.loads((root/"build-manifest.json").read_bytes())
     dashboard_bytes=(root/"api/dashboard.json").read_bytes()
@@ -110,10 +169,10 @@ def legacy_contract(root,status):
             and isinstance(dashboard.get("records"),list)
             and len(dashboard["records"])==511
             and dashboard.get("sector_rankings",{}).get("ranked_record_count")==508
-            and dashboard.get("sector_rankings_live",{}).get("new_original_verified")==12
             and dashboard.get("sector_rankings_live",{}).get("no_verified_supply_shortage_promoted") is True
             and manifest.get("dashboard_sha256")==hash_bytes(dashboard_bytes),
             "EXISTING_PAGES_MANIFEST_511_OR_EVIDENCE_NOT_VERIFIED")
+    live_source_contract(dashboard,manifest)
     require(status["historical"]["record_count"]==len(dashboard["records"])
             and status["historical"]["data_at_utc"]==dashboard["historical_data_at"],
             "PAGES_HISTORICAL_GENERATION_NOT_SAME")

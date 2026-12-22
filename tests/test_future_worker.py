@@ -1,5 +1,6 @@
 """Real worker/storage execution with isolated synthetic sources and model replies."""
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 import hashlib
@@ -14,11 +15,11 @@ from bct.future_body import cache_body, read_cached_body
 from bct.future_reader import OpenAIQuickReader, estimated_cost
 from bct.future_review import queue_summary
 from bct.future_store import LocalJSONTransport
-from bct.future_worker import LOCK_ID, run_worker
+from bct.future_worker import LOCK_ID, _recent_current_source, run_worker
 from bct.recovery_queue import project
 
 
-def sources(tmp_path, count=1, partial=()):
+def sources(tmp_path, count=1, partial=(), recent=()):
     db, candidates, tracking, cache = (tmp_path/'canonical.sqlite3', tmp_path/'future-candidates.json',
                                         tmp_path/'future-tracking.json', tmp_path/'cache')
     with sqlite3.connect(db) as sql:
@@ -26,7 +27,8 @@ def sources(tmp_path, count=1, partial=()):
         for i in range(count):
             sql.execute("INSERT INTO radar_items VALUES(?,?,?,?,?,?,'active','NEWS')",
                         (str(i), 'Demand for power transformers', f'https://example.test/{i}', 'source',
-                         f'2026-10-01T00:{i:02d}:00Z', 'v1'))
+                         ((datetime.now(timezone.utc)-timedelta(hours=1,minutes=count-i)).isoformat()
+                          if i in recent else f'2026-10-01T00:{i:02d}:00Z'), 'v1'))
     def fetch(url):
         i = int(url.rsplit('/',1)[1])
         tag = 'main class="preview"' if i in partial else 'article'
@@ -49,6 +51,61 @@ def execute(paths, reader=reply, **kwargs):
     return run_worker(LocalJSONTransport(),str(candidates),str(tracking),reader=reader,cache_dir=cache,
                       review_mode="API_REVIEW",**kwargs)
 
+
+def test_operating_balanced_batch_reserves_current_recent_sources(tmp_path):
+    paths=sources(tmp_path,9,recent=(6,7,8))
+    result=execute(paths,limit=5,recent_reserve=2)
+    assert [r['document_id'] for r in result['results']]==['0','1','2','6','7']
+    assert result['counts']=={'SUCCESS':5}
+    assert result['source_records_unchanged'] and result['duplicate_auto_reviews']==0
+    next_result=execute(paths,limit=5,recent_reserve=2)
+    assert [r['document_id'] for r in next_result['results']]==['3','4','5','8']
+    assert next_result['counts']=={'SUCCESS':4}
+
+def test_recent_reserve_falls_back_and_eligibility_not_repeated(tmp_path):
+    paths=sources(tmp_path,8,recent=(6,7))
+    seen=set()
+    def eligible(item):
+        key=item['document_id']
+        assert key not in seen
+        seen.add(key)
+        return key!='6'
+    result=execute(paths,limit=5,recent_reserve=2,source_eligible=eligible)
+    assert [r['document_id'] for r in result['results']]==['0','1','2','7','3']
+    assert result['counts']=={'SUCCESS':5}
+    assert result['source_records_unchanged']
+
+def test_default_batch_stays_fifo_and_recent_reserve_is_bounded(tmp_path):
+    paths=sources(tmp_path,8,recent=(6,7))
+    default=execute(paths,limit=5)
+    assert [r['document_id'] for r in default['results']]==['0','1','2','3','4']
+    with pytest.raises(ValueError,match='recent'):
+        execute(paths,limit=5,recent_reserve=5)
+
+def test_recent_intake_requires_current_full_version_and_real_collection_time():
+    now=datetime(2026,12,22,tzinfo=timezone.utc)
+    base={"document_id":"a","body_status":"FULL","body_sha256":"current"}
+    candidates={"results":{"a":{"current_body_sha256":"current",
+                                 "collected_at":"2026-12-21T08:00:00+00:00"}}}
+    assert _recent_current_source(base,candidates,now)
+    assert not _recent_current_source({**base,"body_sha256":"superseded"},candidates,now)
+    assert not _recent_current_source({**base,"body_status":"PARTIAL"},candidates,now)
+    for timestamp in ("2026-12-19T23:59:59+00:00","2026-12-22T00:01:00+00:00","2026-12-21T08:00:00",None):
+        candidates["results"]["a"]["collected_at"]=timestamp
+        assert not _recent_current_source(base,candidates,now)
+
+def test_recent_reserve_preserves_prior_failed_hold(tmp_path):
+    paths=sources(tmp_path,10,recent=(7,8,9))
+    def reader(payload):
+        if payload["document_id"]=="7":
+            raise TimeoutError()
+        return reply(payload)
+    first=execute(paths,reader,limit=5,recent_reserve=2)
+    assert first["counts"]=={"SUCCESS":4,"ERROR":1}
+    second=execute(paths,limit=5,recent_reserve=2)
+    assert [r["document_id"] for r in second["results"]]==["3","4","5","9","6"]
+    assert second["held_prior_version_states"]=={"ERROR":1}
+    assert second["counts"]=={"SUCCESS":5}
 
 def test_1_new_candidate_claim_read_save_and_next_state(tmp_path):
     paths=sources(tmp_path)

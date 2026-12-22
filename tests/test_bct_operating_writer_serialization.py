@@ -30,10 +30,12 @@ def test_queue_publish_has_reserved_bounded_job_time():
     queue = steps['atomic_operating_queue']
     # On Dec 22 preparatory work took ~12m; collection publish ~30m;
     # reader including five calls ~30m; queue was stopped after 3m32s.
-    # Reserve ≥20m for queue plus allowance for preparatory/final steps.
+    # Run 51014430618 actually committed and verified the queue at 20m,
+    # but the step was marked timed out before clean process exit. Reserve
+    # >=40m for publish/readback plus preparatory/final margin.
     assert collector['timeout-minutes'] >= 40
     assert reader['timeout-minutes'] >= 60
-    assert queue['timeout-minutes'] >= 20
+    assert queue['timeout-minutes'] >= 40
     assert job['timeout-minutes'] >= (collector['timeout-minutes'] + reader['timeout-minutes'] + queue['timeout-minutes'] + 20)
     assert 'steps.full_body_cpu_reader.conclusion' in queue['if']
     assert 'steps.candidate_sidecar_publish.conclusion' in queue['if']
