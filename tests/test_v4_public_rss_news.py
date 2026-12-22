@@ -167,3 +167,52 @@ def test_news_filters_are_explicitly_only_source_group_hints():
     assert '"출처 분야: "+' in app
     assert "출처 등록 분야는 뉴스 내용의 산업 검증 결과가 아니며" in app
 
+
+
+@pytest.mark.parametrize("layout", ["single", "split", "split-corrupt", "split-gap"])
+def test_build_reads_exact_git_snapshot_with_existing_public_checks(tmp_path, monkeypatch, layout):
+    import shutil
+    import subprocess
+
+    def git(repo, *args):
+        return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.DEVNULL)
+
+    db, state, summary, delta = fixture(tmp_path)
+    chunks = db.read_bytes()
+    source, checkout, bin_dir, receipts = (tmp_path / folder for folder in ("source", "build", "bin", "receipts"))
+    for folder in (source, checkout, bin_dir, receipts):
+        folder.mkdir()
+    git(source, "init", "-b", "data")
+    (source / "state.json").write_text(json.dumps(state))
+    if layout == "single":
+        shutil.copyfile(db, source / "canonical.sqlite3")
+    else:
+        split = len(chunks) // 2
+        (source / "canonical.sqlite3.part-000000").write_bytes(chunks[:split])
+        tail_name = "000002" if layout == "split-gap" else "000001"
+        tail = chunks[split:] + (b"corrupt" if layout == "split-corrupt" else b"")
+        (source / ("canonical.sqlite3.part-" + tail_name)).write_bytes(tail)
+    git(source, "add", ".")
+    git(source, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-m", "RSS snapshot")
+    commit = git(source, "rev-parse", "HEAD").decode().strip()
+    git(checkout, "init")
+    (checkout / "rss_feeds.yaml").write_text("feeds: {}\n")
+    git(checkout, "remote", "add", "origin", str(source))
+    (receipts / "rss-live-result.json").write_text(json.dumps(summary))
+    (receipts / "new-document-manifest.json").write_text(json.dumps(delta))
+    gh = bin_dir / "gh"
+    gh.write_text('#!/bin/sh\nfor dest do :; done\ncp "$RSS_TEST_RECEIPTS/"*.json "$dest/"\n')
+    gh.chmod(0o755)
+    import os
+    monkeypatch.setenv("PATH", str(bin_dir) + ":" + os.environ["PATH"])
+    monkeypatch.setenv("RSS_TEST_RECEIPTS", str(receipts))
+    monkeypatch.setenv("GH_TOKEN", "fixture-read-token")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "irewon1-lgtm/bottleneck-control-tower")
+    if layout in ("split-corrupt", "split-gap"):
+        with pytest.raises(ValueError, match="RSS_DB_SHA_MISMATCH|RSS_DB_PARTS_INVALID"):
+            m.build_from_public_branch(checkout)
+        return
+    result = m.build_from_public_branch(checkout)
+    assert result["data_ref"] == commit
+    assert result["new_article_count"] == 1 and result["visible_article_count"] == 2
+    assert result["classification"] == "RSS_TITLE_METADATA_NOT_VERIFIED_BOTTLENECK"
