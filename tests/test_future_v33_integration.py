@@ -130,3 +130,35 @@ def test_registered_target_is_connected_to_real_collection_and_cached_rescreen(t
     assert state['results']['0']['candidate'] is True
     assert state['results']['0']['tracked_matches'] == ['Aurora']
     assert len(calls) == 1
+
+
+def test_background_document_patch_does_not_block_a_disjoint_regular_collection(tmp_path):
+    from bct.future_store import LocalJSONTransport, store_patch
+
+    db = tmp_path / 'db.sqlite3'
+    database(db, 2)
+    baseline = {'version': 'body-candidate-v3.3', 'results': {},
+                'summary': {'checked_at': '2026-09-29T00:00:00+00:00'}}
+    master = tmp_path / 'master.json'
+    master.write_text(json.dumps(baseline))
+    original_master = master.read_bytes()
+    body = '<article><p>Demand for transformers is growing.</p></article>'
+    for lane, doc in [('backlog', '0'), ('regular', '1')]:
+        local, envelope = tmp_path / (lane + '.json'), tmp_path / (lane + '-change.json')
+        local.write_bytes(original_master)
+        outcome = run(db, local, document_ids=[doc], patch_output=envelope,
+                      fetcher=lambda _: body, document_only_patch=(lane == 'backlog'))
+        assert outcome['summary']['processed_this_run'] == 1
+
+    transport = LocalJSONTransport()
+    backlog, regular = (json.loads((tmp_path / (lane + '-change.json')).read_text())
+                        for lane in ('backlog', 'regular'))
+    first = store_patch(transport, master, **backlog)
+    assert first.status == 'APPLIED'
+    assert first.document['summary'] == baseline['summary']
+    assert first.document['results']['0']['candidate'] is True
+    second = store_patch(transport, master, **regular)
+    assert second.status == 'APPLIED'
+    assert set(second.document['results']) == {'0', '1'}
+    assert second.document['summary']['checked_at'] != baseline['summary']['checked_at']
+    assert set(second.document['operations']) == {backlog['operation_id'], regular['operation_id']}

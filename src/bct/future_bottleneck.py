@@ -412,9 +412,11 @@ def _acquire_with_cache_snapshot(url, source_version, ledger, cache_dir, fetcher
 def run(db_path, output, *, limit=300, workers=6, fetcher=fetch_html,
         cache_dir=None, filter_version=FILTER_VERSION, screener=screen,
         trigger="AUTO", trigger_id=None, patch_output=None, tracking_path=None,
-        tracked_terms=(), document_ids=None, detection_mode="LIVE"):
+        tracked_terms=(), document_ids=None, detection_mode="LIVE", document_only_patch=False):
     from .future_body import read_cached_body
     from .future_store import LocalJSONTransport, store_patch
+    if document_only_patch and document_ids is None:
+        raise ValueError("document-only export requires an explicit document selection")
     if not 1 <= limit <= 1000 or not 1 <= workers <= 8:
         raise ValueError("invalid batch bounds")
     if detection_mode not in ('LIVE', 'BACKFILL', 'SYNTHETIC'):
@@ -686,7 +688,10 @@ def run(db_path, output, *, limit=300, workers=6, fetcher=fetch_html,
     if saved.status not in ("APPLIED", "ALREADY_APPLIED"):
         raise RuntimeError("collection save pending: " + saved.reason)
     if patch_output:
-        Path(patch_output).write_text(json.dumps({"operation_id": operation_id, "owner": "collection", "patch": patch, "prepared_document": state}, ensure_ascii=False, indent=2) + "\n")
+        # A targeted background pass tracks its own counts locally. It must not
+        # publish stale corpus-wide metadata into the regular collector's summary.
+        export_patch = {"results": patch["results"]} if document_only_patch else patch
+        Path(patch_output).write_text(json.dumps({"operation_id": operation_id, "owner": "collection", "patch": export_patch, "prepared_document": state}, ensure_ascii=False, indent=2) + "\n")
     return json.loads(output.read_text())
 
 
