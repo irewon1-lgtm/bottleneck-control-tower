@@ -20,11 +20,12 @@ on:
 permissions:
   contents: write
   actions: read
-# Share this writer lock with the recovery storage job during Gate 1.
+# Share this queued writer lock with Gate 1 and recurring original-source proof.
 # Keep independent RSS/data collection running; do not relax the release guard.
 concurrency:
   group: future-bottleneck-results
   cancel-in-progress: false
+  queue: max
 jobs:
 
   backlog-body-recovery:
@@ -82,7 +83,9 @@ jobs:
     # Existing RSS and twice-daily summaries retain their own workflows.
     if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.backlog_body_recovery) || (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # The former 75m job exhausted its time during final queue publication.
+    # The existing bounded collection/reader steps leave a 20m commit window.
+    timeout-minutes: 180
     # Screen all source IDs for due status as before; change only eligible
     # fetch order. Bounded 6 concurrent workers and existing CAS publishing.
     steps:
@@ -182,6 +185,7 @@ jobs:
             --output "$RUNNER_TEMP/operating-recovery-state"
       - name: Publish candidate sidecar only
         id: candidate_sidecar_publish
+        timeout-minutes: 75
         if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -294,6 +298,7 @@ jobs:
 
       - name: Read FULL sources with pinned cost-zero CPU reader
         id: full_body_cpu_reader
+        timeout-minutes: 65
         if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -301,6 +306,7 @@ jobs:
         run: python .github/scripts/bct_auto_reader.py
       - name: Publish atomic operating queue
         id: atomic_operating_queue
+        timeout-minutes: 20
         # A single CPU review error is recorded as FAIL, but must not prevent
         # publishing the already verified saved collection/queue. This runs
         # ONLY if the preceding collector and restoration succeeded; it does

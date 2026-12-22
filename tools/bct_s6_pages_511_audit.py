@@ -12,6 +12,9 @@ from pathlib import Path
 import re
 import sqlite3
 import tarfile
+import tempfile
+import shutil
+import zipfile
 
 from bct.objective_lock import stamp_export,require_objective
 
@@ -23,6 +26,11 @@ RUN_ID=43838794301
 ARTIFACT_ID=14211394848
 ARTIFACT_DIGEST="sha256:641cf9c02359db448a34e02f35e9a58b1d72453ee4be8514b053e39a25368316"
 
+LEGACY_SOURCE=(RUN_ID,ARTIFACT_ID,ARTIFACT_DIGEST)
+DURABLE_SOURCE=(45602235365,15017045413,
+    "sha256:ad4f80ad8e08137d6da9a7630f116c5227c7cf66d2a54cd7c0a752856273ad71")
+PUBLISHED_SOURCE_RSS={LEGACY_SOURCE:10992,DURABLE_SOURCE:13129}
+
 def canon(o):
     return json.dumps(o,sort_keys=True,ensure_ascii=False,separators=(",",":"),allow_nan=False)
 def sha(data):
@@ -30,7 +38,8 @@ def sha(data):
 def require(ok,code):
     if not ok:raise ValueError("S6_511_"+code)
 
-def audit_counts(build,dashboard,categories,ids,detail_ids,total_bytes):
+def audit_counts(build,dashboard,categories,ids,detail_ids,total_bytes,*,source=LEGACY_SOURCE):
+    require(source in PUBLISHED_SOURCE_RSS,"PAGES_SOURCE_UNREVIEWED")
     counts=dashboard.get("counts") or {}
     records=dashboard.get("records")
     require(isinstance(records,list) and len(records)==511
@@ -67,7 +76,7 @@ def audit_counts(build,dashboard,categories,ids,detail_ids,total_bytes):
             and backlog.get("rank_input_not_increased_by_rss") is True
             and backlog.get("audit_matches_live_sidecar") is False,
             "511_RANK_IS_HISTORICAL_INPUT_NOT_RECENT_ARTICLE_COUNT")
-    require(build.get("rss_article_count")==10992
+    require(build.get("rss_article_count")==PUBLISHED_SOURCE_RSS[source]
             and build.get("site_type")=="PUBLIC_STATIC_READ_ONLY"
             and build.get("new_ai_calls")==0
             and build.get("source_branch")=="codex/bct-v4-integration"
@@ -98,18 +107,18 @@ def audit_counts(build,dashboard,categories,ids,detail_ids,total_bytes):
         "live_overlay_sector_ranked_rows":520,
         "live_overlay_new_publisher_verified_unpaired":12,
         "historical_rank_input_not_increased_by_RSS":True,
-        "different_unit_511_vs_1703_vs_10992":True,
+        "different_unit_511_vs_1703_vs_10992":source==LEGACY_SOURCE,
         "source_rank_includes_unverified_discovery":True,
         "qualified_independent_supply_demand_pairs":"NOT_PROVEN_BY_PUBLIC_LINKS",
         "automatically_promoted_shortage_candidates":0,
         "next_action":"S6_RECONCILE_CURRENT_CANONICAL_SQLITE_WITH_ALL_STORED_ARTICLE_IDS",
         "operating_DB_writes":0,"LIVE_writes":0,"dashboard_deployed":False,
         "forecast_accuracy":"UNVERIFIED",
-        "source_run_id":RUN_ID,"source_artifact_id":ARTIFACT_ID,
-        "source_artifact_digest":ARTIFACT_DIGEST,
+        "source_run_id":source[0],"source_artifact_id":source[1],
+        "source_artifact_digest":source[2],
     })
 
-def audit_tar(file):
+def audit_tar(file,*,source=LEGACY_SOURCE):
     file=Path(file)
     require(file.is_file() and file.stat().st_size>10000,"PAGES_TAR_NOT_PRESENT")
     with tarfile.open(file,mode="r:") as tar:
@@ -141,7 +150,24 @@ def audit_tar(file):
             require(row.get("id")==fid,"EVIDENCE_FILE_RECORD_ID_MISMATCH")
             detail_ids.add(fid)
             categories[row.get("category")]+=1
-        return audit_counts(build,dashboard,categories,ids,detail_ids,total_bytes)
+        return audit_counts(build,dashboard,categories,ids,detail_ids,total_bytes,source=source)
+
+def audit_archived_zip(file):
+    # Exact bytes previously fetched before artifact expiry. Origin and successful
+    # Publish step with live source-truth readback are checked again by S7.
+    with Path(file).open("rb") as stream:
+        require("sha256:"+hashlib.file_digest(stream,"sha256").hexdigest()==DURABLE_SOURCE[2],
+                "PAGES_ARCHIVE_DIGEST_CHANGED")
+        stream.seek(0)
+        with zipfile.ZipFile(stream) as archive, tempfile.TemporaryDirectory() as tmp:
+            members=archive.infolist()
+            require(len(members)==1 and members[0].filename=="artifact.tar"
+                    and 10000<members[0].file_size<=32*1024*1024,
+                    "PAGES_ARCHIVE_INVENTORY_CHANGED")
+            target=Path(tmp)/"artifact.tar"
+            with archive.open(members[0]) as original, target.open("xb") as out:
+                shutil.copyfileobj(original,out)
+            return audit_tar(target,source=DURABLE_SOURCE)
 
 def write(out,record):
     out=Path(out)
@@ -184,15 +210,18 @@ def requery(out):
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--site-tar",type=Path)
+    source=p.add_mutually_exclusive_group()
+    source.add_argument("--site-tar",type=Path)
+    source.add_argument("--archived-published-zip",type=Path)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--verify-only",action="store_true")
     a=p.parse_args()
     if a.verify_only:
         print("BCT_S6_511_REQUERY="+canon(requery(a.out)))
         return
-    require(a.site_tar is not None,"PAGES_TAR_REQUIRED")
-    report=write(a.out,audit_tar(a.site_tar))
+    require(a.site_tar is not None or a.archived_published_zip is not None,"PAGES_TAR_REQUIRED")
+    result=audit_archived_zip(a.archived_published_zip) if a.archived_published_zip else audit_tar(a.site_tar)
+    report=write(a.out,result)
     print("BCT_S6_511_ROOT_CAUSE="+canon({
         "status":report["status"],
         "historical_511":report["historical_dashboard_record_count"],

@@ -342,3 +342,30 @@ def test_automatic_prior_still_restores_without_manual_step(tmp_path,monkeypatch
     assert receipt['status']=='PASS_LITERAL_ACQUISITION_STATE'
     assert not any('/jobs?per_page=100' in item for item in calls)
     assert calls[-1]=='download'
+
+
+@pytest.mark.parametrize(('declared_bytes', 'error'), [
+    (4 * 1024**3 + 1, 'ACQUISITION_INSUFFICIENT_DISK'),
+    (5 * 1024**3 + 1, 'ACQUISITION_EXPANDED_LIMIT'),
+])
+def test_expanded_cache_budget_still_reserves_disk_and_fails_before_extraction(
+    tmp_path, monkeypatch, declared_bytes, error,
+):
+    module = helper()
+    entry = zipfile.ZipInfo('raw/archive-member.html')
+    entry.file_size = declared_bytes
+    class MetadataOnly:
+        def __enter__(self):
+            return self
+        def __exit__(self, *_):
+            pass
+        def infolist(self):
+            return [entry]
+        def open(self, *_):
+            pytest.fail('insufficient disk or over-cap data must not be extracted')
+    monkeypatch.setattr(module.zipfile, 'ZipFile', lambda _: MetadataOnly())
+    monkeypatch.setattr(module.shutil, 'disk_usage',
+                        lambda _: SimpleNamespace(free=declared_bytes + module.DISK_RESERVE - 1))
+    with pytest.raises(ValueError, match=error):
+        module.restore_state(tmp_path / 'prior.zip', tmp_path / 'cache')
+    assert not (tmp_path / 'cache').exists()

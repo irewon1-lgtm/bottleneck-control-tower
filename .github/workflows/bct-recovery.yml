@@ -108,11 +108,12 @@ jobs:
     permissions:
       contents: write
       actions: write
-    # Gate 1 and live body candidates both publish the same sidecar branch.
-    # Serialize ONLY their writer jobs; RSS collection keeps its own schedule/lock.
+    # Gate 1, live body candidates and recurring proof share the sidecar.
+    # RSS keeps its own schedule/lock; preserve multiple pending writer jobs.
     concurrency:
       group: future-bottleneck-results
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:

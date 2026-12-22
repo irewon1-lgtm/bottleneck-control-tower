@@ -86,7 +86,8 @@ def test_preserve_verifiable_proofs_without_promoting_research_ranks():
 
 def test_existing_source_proof_schedule_runs_both_lanes_after_strict_gate():
     wf = (ROOT / ".github/workflows/bct-recurring-original-reproof.yml").read_text()
-    assert "group: bct-periodic-original-proof" in wf
+    assert "group: future-bottleneck-results" in wf
+    assert "queue: max" in wf
     assert "cancel-in-progress: false" in wf
     assert "cron: '17 * * * *'" in wf
     check = wf.index("python .github/scripts/bct_release_guard.py")

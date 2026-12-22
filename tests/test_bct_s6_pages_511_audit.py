@@ -116,5 +116,25 @@ class TestS6Historic511(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PUBLISHED_PROOF_RECORD_CHANGED"):
                 p.requery(out)
 
+
+    def test_source_free_durable_reaudit_distinguishes_a_newer_proven_pages_snapshot(self):
+        build, dashboard, categories, ids, details, total = fixture()
+        build['rss_article_count'] = 13129
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'proof'
+            report = p.audit_counts(build, dashboard, categories, ids, details, total,
+                                    source=(45602235365, 15017045413,
+                                            'sha256:ad4f80ad8e08137d6da9a7630f116c5227c7cf66d2a54cd7c0a752856273ad71'))
+            assert report['historical_dashboard_record_count'] == 511
+            assert report['historical_evidence_breakdown'] == {'reviewed': 23, 'structured': 211, 'discovery': 277}
+            assert report['latest_rss_article_count_in_published_build'] == 13129
+            assert report['source_run_id'] == 45602235365
+            assert report['automatically_promoted_shortage_candidates'] == 0
+            p.write(out, report)
+            assert p.requery(out)['status'] == 'PASS_PUBLIC_511_SQLITE_FRESH_REQUERY'
+        with unittest.TestCase().assertRaisesRegex(ValueError, 'PAGES_SOURCE'):
+            p.audit_counts(build, dashboard, categories, ids, details, total,
+                           source=(45602235365, 15017045413, 'sha256:' + '0' * 64))
+
 if __name__=="__main__":
     unittest.main()

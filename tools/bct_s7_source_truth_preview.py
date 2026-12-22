@@ -14,6 +14,7 @@ import re
 
 from bct.objective_lock import require_objective,stamp_export
 from bct_s6_durable_sourcefree_research import readback as durable_readback
+from bct_s6_pages_511_audit import DURABLE_SOURCE, LEGACY_SOURCE, PUBLISHED_SOURCE_RSS
 from bct_s6_pages_511_audit import requery as historical_readback
 
 FORMAT="bct-s7-source-truth-preview-v1"
@@ -68,10 +69,9 @@ def validate_inputs(research,history):
           and s6["source_bound_hints"]==147 and s6["research_fact_codes"]==20
           and s6["HOLD_targets"]==22 and s6["qualified_pairs"]==0,
           "REAL_RESEARCH_DB_FRESH_READBACK_NOT_AUTHORIZED")
+    source=(pages.get("source_run_id"),pages.get("source_artifact_id"),pages.get("source_artifact_digest"))
     require(pages.get("format")=="bct-s6-pages-511-rootcause-v1"
-          and pages.get("source_run_id")==43838794301
-          and pages.get("source_artifact_id")==ORIGINAL_PAGES_ARTIFACT_ID
-          and pages.get("source_artifact_digest")==ORIGINAL_PAGES_ARTIFACT_DIGEST
+          and source in (LEGACY_SOURCE,DURABLE_SOURCE)
           and pages.get("historical_rank_input_last_updated_at")==HISTORICAL_DATE
           and pages.get("historical_dashboard_record_count")==511
           and pages.get("historical_evidence_breakdown")=={
@@ -79,7 +79,7 @@ def validate_inputs(research,history):
           and pages.get("historical_ranked_sector_rows")==508
           and pages.get("historical_unclassified_records")==3
           and pages.get("published_detailed_evidence_files")==1703
-          and pages.get("latest_rss_article_count_in_published_build")==10992
+          and pages.get("latest_rss_article_count_in_published_build")==PUBLISHED_SOURCE_RSS[source]
           and pages.get("live_overlay_new_publisher_verified_unpaired")==12
           and pages.get("historical_rank_input_not_increased_by_RSS") is True
           and pages.get("automatically_promoted_shortage_candidates")==0,
@@ -100,6 +100,7 @@ def compile_status(research_dir,history_dir,*,research_sha,main_sha,sidecar_sha,
         datetime.now(timezone.utc) if now is None else now.astimezone(timezone.utc))
     require(checked.tzinfo is not None,"UTC_TIME_REQUIRED")
     source_counts=report["source_counts"]
+    archived=pages["source_run_id"]==DURABLE_SOURCE[0]
     return stamp_export({
         "format":FORMAT,
         "status":"PASS_RESEARCH_SOURCEBOUND_PRESENTATION_PREVIEW_ONLY",
@@ -128,12 +129,14 @@ def compile_status(research_dir,history_dir,*,research_sha,main_sha,sidecar_sha,
           "sector_ranked_records":pages["historical_ranked_sector_rows"],
           "unclassified_records":pages["historical_unclassified_records"],
           "published_detail_files_different_units":1703,
-          "same_published_build_rss_article_count":10992,
+          "same_published_build_rss_article_count":pages["latest_rss_article_count_in_published_build"],
           "overlay_new_originals_unpaired":pages["live_overlay_new_publisher_verified_unpaired"],
-          "original_pages_artifact_id":ORIGINAL_PAGES_ARTIFACT_ID,
-          "original_pages_digest":ORIGINAL_PAGES_ARTIFACT_DIGEST,
-          "pages_proof_run":PAGES_PROOF_RUN,
-          "pages_proof_artifact":PAGES_PROOF_ARTIFACT,
+          "original_pages_artifact_id":pages["source_artifact_id"],
+          "original_pages_digest":pages["source_artifact_digest"],
+          "published_source_run":pages["source_run_id"],
+          "pages_proof_run":None if archived else PAGES_PROOF_RUN,
+          "pages_proof_artifact":None if archived else PAGES_PROOF_ARTIFACT,
+          "pages_proof_transport":"DURABLE_GIT_REAUDIT" if archived else "ACTIONS_ARTIFACT",
           "rank_is_current_verifiable_shortage":False
         },
         "generations":{"main_code_commit":main_sha,"rss_data_commit_observed":data_sha,
