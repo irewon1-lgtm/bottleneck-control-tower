@@ -15,6 +15,8 @@ on:
       - tools/bct_s8_dual_ranking_overlay.py
       - tests/test_bct_s8_dual_ranking_overlay.py
   workflow_dispatch:
+  repository_dispatch:
+    types: [bct-operating-publication]
   schedule:
     - cron: '15 */6 * * *'
 permissions:
@@ -33,10 +35,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RESEARCH_BRANCH: research/bct-s6-sourcefree-ledger-20261116
       RESEARCH_FOLDER: research/bct-v4/s6-316-60-20261116
-      PAGES_PROOF_RUN: '43847161947'
-      PAGES_PROOF_ARTIFACT: '14215199098'
-      PAGES_PROOF_HEAD: '56db0da53f83cb76129cf29b22049e3593087269'
-      PAGES_PROOF_DIGEST: 'sha256:2863a94473868f74b0cef0cb78e915b0c84eff3611a2cb320f6960abbf22b83d'
+      ARCHIVED_PAGES_RUN: '45602235365'
+      ARCHIVED_PAGES_HEAD: 'd14b99dc343666ce44815251da63b2e9a04ee36e'
+      ARCHIVED_PAGES_BUILD_JOB: '139165246082'
+      ARCHIVED_PAGES_ARTIFACT: '15017045413'
+      ARCHIVED_PAGES_ZIP_SHA256: 'ad4f80ad8e08137d6da9a7630f116c5227c7cf66d2a54cd7c0a752856273ad71'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,33 +59,48 @@ jobs:
           node --test tests/test_bct_s7_source_truth.js tests/test_future_pages_v33.js
           node --check docs/app.js
           node --check docs/s7-research-view.js
-      - name: Authenticate exact previously published historical 511 QA receipt
+      - name: Authenticate published Pages origin and requery durable historical 511 receipt
         shell: bash
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PAGES_PROOF_RUN" > "$RUNNER_TEMP/pages-proof-run.json"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$PAGES_PROOF_ARTIFACT" > "$RUNNER_TEMP/pages-proof-artifact.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARCHIVED_PAGES_RUN" > "$RUNNER_TEMP/pages-proof-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARCHIVED_PAGES_RUN/jobs?per_page=100" > "$RUNNER_TEMP/pages-proof-jobs.json"
           python - <<'PY'
           import json,os,pathlib
           d=pathlib.Path(os.environ['RUNNER_TEMP'])
           r=json.loads((d/'pages-proof-run.json').read_text())
-          a=json.loads((d/'pages-proof-artifact.json').read_text())
-          assert r['id']==int(os.environ['PAGES_PROOF_RUN'])
-          assert r['name']=='BCT S6 verify actual deployed Pages historical 511 versus 1703 detail files'
-          assert r['status']=='completed' and r['conclusion']=='success'
-          assert r['head_sha']==os.environ['PAGES_PROOF_HEAD']
-          assert a['id']==int(os.environ['PAGES_PROOF_ARTIFACT'])
-          assert a['name']=='bct-s6-published-511-source-free-'+os.environ['PAGES_PROOF_RUN']
-          assert a['workflow_run']['id']==r['id'] and not a['expired']
-          assert a['digest']==os.environ['PAGES_PROOF_DIGEST']
-          print('BCT_S7_HISTORICAL_PAGES_511_SOURCE_PROVENANCE_PASS')
+          bundle=json.loads((d/'pages-proof-jobs.json').read_text())
+          assert r['id']==int(os.environ['ARCHIVED_PAGES_RUN'])
+          assert r['name']=='Read-only BCT Pages' and r['path']=='.github/workflows/ui-pages.yml'
+          assert r['status']=='completed' and r['head_branch']=='main'
+          assert r['head_repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+          assert r['head_sha']==os.environ['ARCHIVED_PAGES_HEAD']
+          assert bundle['total_count']==len(bundle['jobs'])
+          build,=[j for j in bundle['jobs'] if j['name']=='build']
+          deploy,=[j for j in bundle['jobs'] if j['name']=='deploy']
+          assert build['id']==int(os.environ['ARCHIVED_PAGES_BUILD_JOB']) and build['conclusion']=='success'
+          steps={s['name']:s['conclusion'] for s in deploy['steps']}
+          assert steps['Publish verified static pages']==steps['Verify LIVE public root and source-truth page bytes after Pages deployment']=='success'
           PY
-          mkdir -p "$RUNNER_TEMP/pages-proof"
-          gh run download "$PAGES_PROOF_RUN" -R "$GITHUB_REPOSITORY" \
-            --name "bct-s6-published-511-source-free-$PAGES_PROOF_RUN" \
-            --dir "$RUNNER_TEMP/pages-proof"
-          python tools/bct_s6_pages_511_audit.py \
-            --verify-only --out "$RUNNER_TEMP/pages-proof"
+          mkdir "$RUNNER_TEMP/pages-proof"
+          base64 -d research/bct-v4/pages-proof-20261125/published-511-sourcefree.sqlite3.b64 > "$RUNNER_TEMP/pages-proof/published-511-sourcefree.sqlite3"
+          cp research/bct-v4/pages-proof-20261125/published-511-reconciliation.json "$RUNNER_TEMP/pages-proof/"
+          (
+            cd "$RUNNER_TEMP/pages-proof"
+            sha256sum --strict --check <<'SHA'
+          bf2edcbd94d0971ab2e252673d380c3b510135750e625777ff47919003f437e4  published-511-reconciliation.json
+          eb89465f91effac63fc8ce05942dedc7abe47e2d70593159dad48b1deebc551a  published-511-sourcefree.sqlite3
+          SHA
+          )
+          python - <<'PY'
+          import json,os,pathlib
+          d=pathlib.Path(os.environ['RUNNER_TEMP'])/'pages-proof'
+          record=json.loads((d/'published-511-reconciliation.json').read_text())
+          assert record['source_run_id']==int(os.environ['ARCHIVED_PAGES_RUN'])
+          assert record['source_artifact_id']==int(os.environ['ARCHIVED_PAGES_ARTIFACT'])
+          assert record['source_artifact_digest']=='sha256:'+os.environ['ARCHIVED_PAGES_ZIP_SHA256']
+          PY
+          python tools/bct_s6_pages_511_audit.py --verify-only --out "$RUNNER_TEMP/pages-proof"
       - name: Pin and read actual durable research branch SQLite and operating ref HEADs
         shell: bash
         run: |

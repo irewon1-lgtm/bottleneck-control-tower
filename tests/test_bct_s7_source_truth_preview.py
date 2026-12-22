@@ -82,6 +82,29 @@ class SourceTruthTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"OUTPUT_OVERWRITE"):
                 s7.save_status(report,output)
 
+    def test_archived_public_reaudit_preserves_the_two_independent_readbacks(self):
+        with tempfile.TemporaryDirectory() as t:
+            a,b=receipts(t)
+            h=b/"published-511-reconciliation.json"
+            value=json.loads(h.read_text())
+            value.update(source_run_id=45602235365,source_artifact_id=15017045413,
+                source_artifact_digest="sha256:ad4f80ad8e08137d6da9a7630f116c5227c7cf66d2a54cd7c0a752856273ad71",
+                latest_rss_article_count_in_published_build=13129)
+            h.write_text(s7.canon(value))
+            with requery_mock():
+                report=s7.compile_status(a,b,**HEAD)
+            historical=report["historical"]
+            self.assertEqual(historical["record_count"],511)
+            self.assertEqual(historical["same_published_build_rss_article_count"],13129)
+            self.assertEqual(historical["published_source_run"],45602235365)
+            self.assertIsNone(historical["pages_proof_artifact"])
+            self.assertEqual(report["admission"]["eligible_independent_pair_count"],0)
+            self.assertEqual(report["provenance"]["readback_method"],"TWO_INDEPENDENT_IMMUTABLE_SOURCE_FREE_SQLITES")
+            value["latest_rss_article_count_in_published_build"]=10992
+            h.write_text(s7.canon(value))
+            with requery_mock(), self.assertRaisesRegex(ValueError,"HISTORICAL_PUBLISHED_SITE"):
+                s7.compile_status(a,b,**HEAD)
+
     def test_reject_historical_511_promoted_to_new_validated_evidence(self):
         with tempfile.TemporaryDirectory() as t:
             a,b=receipts(t)
