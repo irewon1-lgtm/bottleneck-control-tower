@@ -4,7 +4,9 @@ import base64
 import hashlib
 import json
 import os
+import tempfile
 import time
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError
@@ -19,6 +21,11 @@ from .future_ui import display_blob
 # Keep a margin for the envelope and never split an individual data item.
 MAX_REQUEST_BYTES = 15 * 1024 * 1024
 MAX_SHARD_BYTES = 10 * 1024 * 1024
+# Large immutable objects must survive a complete generation read without
+# consuming the runner's memory. Never persist this private per-process cache
+# in a recovery or publication artifact.
+BLOB_DISK_THRESHOLD = 1024 * 1024
+BLOB_DISK_CAPACITY = 1024 * 1024 * 1024
 MANIFEST_FORMAT = 'bct-sharded-sidecar-v1'
 ATOMIC_MANIFEST_FORMAT = 'bct-sharded-sidecar-v2'
 SHARD_FORMAT = 'bct-json-shard-v1'
@@ -284,6 +291,9 @@ class GitHubTransport(LegacyGitHubTransport):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._verified_blobs = {}
+        self._verified_blob_disk: tempfile.TemporaryDirectory[str] | None = None
+        self._verified_blob_sizes: OrderedDict[str, int] = OrderedDict()
+        self._verified_disk_bytes = 0
         self._immutable_roots = {}
         self._staged_blobs = {}
         self.retry_observations = []
@@ -330,9 +340,46 @@ class GitHubTransport(LegacyGitHubTransport):
             raise ValueError('GitHub staged blob and SHA disagree')
         return raw
 
+    def _verified_blob_disk_path(self, sha):
+        if self._verified_blob_disk is None:
+            self._verified_blob_disk = tempfile.TemporaryDirectory(prefix='bct-verified-blobs-')
+        return Path(self._verified_blob_disk.name) / sha
+
+    def _cache_large_blob(self, sha, raw):
+        # Bound total temporary storage, with true LRU eviction. Large cached
+        # blobs have already passed the immutable Git SHA check on GET.
+        while self._verified_disk_bytes + len(raw) > BLOB_DISK_CAPACITY and self._verified_blob_sizes:
+            old_sha = next(iter(self._verified_blob_sizes))
+            self._verified_blob_disk_path(old_sha).unlink(missing_ok=True)
+            self._verified_disk_bytes -= self._verified_blob_sizes.pop(old_sha)
+        path = self._verified_blob_disk_path(sha)
+        try:
+            path.write_bytes(raw)
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
+        self._verified_blob_sizes[sha] = len(raw)
+        self._verified_disk_bytes += len(raw)
+
     def _blob(self, sha):
+        if sha in self._verified_blob_sizes:
+            raw = self._verified_blob_disk_path(sha).read_bytes()
+            actual = hashlib.sha1(f'blob {len(raw)}\0'.encode() + raw).hexdigest()
+            if actual != sha or len(raw) != self._verified_blob_sizes[sha]:
+                raise ValueError('cached immutable blob SHA mismatch')
+            self._verified_blob_sizes.move_to_end(sha)
+            return raw
         if sha not in self._verified_blobs:
             raw = self._read_blob_bytes(sha)
+            if BLOB_DISK_THRESHOLD <= len(raw) <= BLOB_DISK_CAPACITY:
+                try:
+                    self._cache_large_blob(sha, raw)
+                except OSError:
+                    # A full/unavailable disk must not invalidate remote SHA
+                    # verification or prevent the prior memory-only behavior.
+                    pass
+                else:
+                    return raw
             if sum(map(len, self._verified_blobs.values())) + len(raw) > 128 * 1024 * 1024:
                 self._verified_blobs.clear()
             self._verified_blobs[sha] = raw
