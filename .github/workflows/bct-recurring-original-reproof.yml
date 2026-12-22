@@ -11,12 +11,13 @@ jobs:
     if: github.repository == 'irewon1-lgtm/bottleneck-control-tower' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
-    # GitHub Actions replaces an older PENDING run in a shared concurrency
-    # group even when cancel-in-progress=false. Use a self-only queue; the
-    # immutable Future GitHub CAS protects writes against other workflows.
+    # Source reproof changes existing records; it must not run concurrently
+    # with a full CPU reader's strict source-preservation audit. GitHub Actions
+    # queue: max retains pending writers rather than replacing a pending run.
     concurrency:
-      group: bct-periodic-original-proof
+      group: future-bottleneck-results
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@v4
         with:
