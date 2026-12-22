@@ -68,13 +68,16 @@ jobs:
             --cache "$RUNNER_TEMP/private-future-body-cache" --request .github/backlog-body-recovery.json \
             --output "$RUNNER_TEMP/recovery-output" --publish --cache-only
           sha256sum --check "$RUNNER_TEMP/recovery-db.sha256"
+      - name: Build source-free public backlog receipt
+        if: always()
+        env:
+          BCT_JOB_STATUS: ${{ job.status }}
+        run: python .github/scripts/bct_public_candidate_receipt.py --lane backlog-body-recovery
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: backlog-body-recovery
-          path: |
-            ${{ runner.temp }}/recovery-output/*.json
-            ${{ runner.temp }}/private-future-body-cache/*.txt
+          path: ${{ runner.temp }}/bct-public-receipt/backlog-body-recovery.json
           retention-days: 1
           if-no-files-found: error
 
@@ -84,8 +87,9 @@ jobs:
     if: ${{ (github.event_name == 'workflow_dispatch' && !inputs.backlog_body_recovery) || (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))) }}
     runs-on: ubuntu-latest
     # The former 75m job exhausted its time during final queue publication.
-    # The existing bounded collection/reader steps leave a 20m commit window.
-    timeout-minutes: 180
+    # The Dec 22 queue reached verified commit at its 20m deadline;
+    # reserve 40m for atomic publish/readback and a separate overall margin.
+    timeout-minutes: 210
     # Screen all source IDs for due status as before; change only eligible
     # fetch order. Bounded 6 concurrent workers and existing CAS publishing.
     steps:
@@ -306,7 +310,7 @@ jobs:
         run: python .github/scripts/bct_auto_reader.py
       - name: Publish atomic operating queue
         id: atomic_operating_queue
-        timeout-minutes: 20
+        timeout-minutes: 40
         # A single CPU review error is recorded as FAIL, but must not prevent
         # publishing the already verified saved collection/queue. This runs
         # ONLY if the preceding collector and restoration succeeded; it does
@@ -337,17 +341,14 @@ jobs:
           python .github/scripts/bct_publish_operating_queue.py \
             --output-dir "$RUNNER_TEMP/future-output" \
             --recovery-state "$RUNNER_TEMP/operating-recovery-state"
+      - name: Build source-free public candidate receipt
+        if: always()
+        env:
+          BCT_JOB_STATUS: ${{ job.status }}
+        run: python .github/scripts/bct_public_candidate_receipt.py --lane candidates
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: future-bottleneck-candidates
-          path: |
-            ${{ runner.temp }}/future-output/*.json
-            ${{ runner.temp }}/future-output/quality/*.json
-            ${{ runner.temp }}/automatic-local-reader/automatic-reader-report.json
-            ${{ runner.temp }}/automatic-local-reader/private-auto-native-execution.jsonl
-            ${{ runner.temp }}/automatic-local-reader/local-reader-setup.json
-            ${{ runner.temp }}/automatic-local-reader/private-source-cache/*.txt
-            ${{ runner.temp }}/private-future-body-cache/*.txt
-          if-no-files-found: warn
+          path: ${{ runner.temp }}/bct-public-receipt/candidates.json
           retention-days: 14

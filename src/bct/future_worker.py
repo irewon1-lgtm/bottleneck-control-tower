@@ -6,7 +6,7 @@ stopped before its claim is released. This avoids overlapping paid model calls.
 import argparse
 from copy import deepcopy
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -96,12 +96,27 @@ def recover_body(item, cache_dir, fetcher=fetch_html):
     return extracted["body"], None
 
 
+def _recent_current_source(item, candidates, now):
+    """Recent intake, not recently touched/requeued historical body versions."""
+    record=candidates.get("results", {}).get(item["document_id"], {})
+    current=record.get("current_body_sha256") or record.get("body_sha256")
+    if not current or item.get("body_sha256") != current or item.get("body_status") != "FULL":
+        return False
+    try:
+        stamp=datetime.fromisoformat(record.get("collected_at", "").replace("Z", "+00:00"))
+        return stamp.tzinfo is not None and now-timedelta(hours=48) <= stamp <= now
+    except (AttributeError, TypeError, ValueError):
+        return False
+
+
 def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
                limit=10, max_input_chars=12000, retry_failed=False,
                input_rate=None, output_rate=None, fetcher=fetch_html, require_pilot_gates=False,
-               review_mode="MANUAL_REVIEW", source_eligible=None):
+               review_mode="MANUAL_REVIEW", source_eligible=None, recent_reserve=0):
     if not 1 <= limit <= 50 or not 1 <= max_input_chars <= 12000:
         raise ValueError("invalid worker batch/input limit")
+    if type(recent_reserve) is not int or not 0 <= recent_reserve < limit:
+        raise ValueError("invalid recent reservation; preserve at least one FIFO slot")
     # Validate explicit prices before claims or API calls.
     estimated_cost({"input_tokens": 0, "output_tokens": 0}, input_rate, output_rate)
     run_id = "quick-worker-" + uuid.uuid4().hex
@@ -138,26 +153,50 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
         report["before"] = queue_summary(candidates, tracking)
         event_by_version = {(ref["document_id"], ref.get("body_sha256")): event_id
                             for event_id, event in event_groups(candidates).items() for ref in event["documents"]}
-        pending = []
+        pending: list[tuple[dict,str]] = []
         held_states: Counter[str] = Counter()
-        for item in queue_items(candidates, tracking)["quick"]:
-            if source_eligible is not None and not source_eligible(item):
-                continue
-            work_id = "quick-version-" + _key(item["document_id"], item["body_sha256"], READER_VERSION)
-            previous = _runs(tracking).get(work_id, {})
-            # A stopped process can leave an uncertain in-flight reading. Keep
-            # that version claimed until its stopped owner/result is reconciled.
-            if previous.get("state") == "RUNNING":
-                held_states['RUNNING'] += 1
-                continue
-            if previous.get("state") in ("ERROR", "BLOCKED"):
-                allowed = retry_failed(item, previous) if callable(retry_failed) else retry_failed
-                if not allowed:
-                    held_states[previous['state']] += 1
+        quick=queue_items(candidates, tracking)["quick"]
+        examined=set()
+
+        def scan(items, target):
+            for item in items:
+                if len(pending) >= target:
+                    break
+                key=(item["document_id"], item["body_sha256"])
+                if key in examined:
                     continue
-            pending.append((item, work_id))
-            if len(pending) == limit:
-                break
+                examined.add(key)
+                if source_eligible is not None and not source_eligible(item):
+                    continue
+                work_id = "quick-version-" + _key(item["document_id"], item["body_sha256"], READER_VERSION)
+                previous = _runs(tracking).get(work_id, {})
+                # Keep all existing failure/claim protections. In particular do
+                # not invoke the stateful eligibility callback on a version
+                # twice when switching between reserved and FIFO passes.
+                if previous.get("state") == "RUNNING":
+                    held_states['RUNNING'] += 1
+                    continue
+                if previous.get("state") in ("ERROR", "BLOCKED"):
+                    allowed = retry_failed(item, previous) if callable(retry_failed) else retry_failed
+                    if not allowed:
+                        held_states[previous['state']] += 1
+                        continue
+                pending.append((item, work_id))
+
+        if recent_reserve:
+            now=datetime.fromisoformat(report["started_at"])
+            recent=[item for item in quick if _recent_current_source(item,candidates,now)]
+            # Older backlog receives at least limit-reserve FIFO opportunities.
+            # The reserved lane still uses existing eligibility, held versions,
+            # and duplicate-event protections. Unfilled spots revert to FIFO.
+            scan(quick,limit-recent_reserve)
+            scan(recent,limit)
+        scan(quick,limit)
+        if recent_reserve:
+            report["recent_intake_reservation"]={
+                "reserved_slots":recent_reserve,"window_hours":48,
+                "selected_current_recent":sum(_recent_current_source(item,candidates,now) for item,_ in pending),
+            }
         report['held_prior_version_states'] = dict(held_states)
         for original, work_id in pending:
             case_started = perf_counter()

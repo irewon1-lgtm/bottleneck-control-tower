@@ -498,3 +498,62 @@ def test_tree_size_or_permission_errors_do_not_retry(
         transport._retry_object('POST', '/git/trees', {'base_tree': 't0', 'tree': [entry]})
     assert attempts == [('POST', '/git/trees')]
     assert not sleeps
+
+
+def test_large_immutable_generation_is_not_redownloaded_on_second_pass():
+    """An actual 136MiB set crosses the old 128MiB whole-cache eviction."""
+    remote = GitRemote({})
+    # Real byte strings exercise the same immutable SHA and base64 checks as
+    # 49 production shards, while keeping the regression fixture smaller.
+    blobs = [remote.blob(bytes([index]) * (8 * 1024 * 1024)) for index in range(17)]
+    transport = remote.transport()
+    for sha in blobs:
+        assert transport._blob(sha) == remote.blobs[sha]
+    first = sum(m == 'GET' and s.startswith('/git/blobs/') for m, s in remote.calls)
+    for sha in blobs:
+        assert transport._blob(sha) == remote.blobs[sha]
+    second = sum(m == 'GET' and s.startswith('/git/blobs/') for m, s in remote.calls)
+    assert first == len(blobs)
+    assert second == first
+
+
+def test_verified_disk_blob_corruption_fails_closed(monkeypatch):
+    # Make a tiny fixture follow the production disk-cache path.
+    monkeypatch.setattr(storage, 'BLOB_DISK_THRESHOLD', 1, raising=False)
+    remote = GitRemote({})
+    sha = remote.blob(b'immutable shard')
+    transport = remote.transport()
+    assert transport._blob(sha) == b'immutable shard'
+    path = transport._verified_blob_disk_path(sha)
+    path.write_bytes(b'corrupted data')
+    with pytest.raises(ValueError, match='cached immutable blob SHA mismatch'):
+        transport._blob(sha)
+
+
+def test_verified_disk_cache_has_bounded_lru_storage(monkeypatch):
+    monkeypatch.setattr(storage, 'BLOB_DISK_THRESHOLD', 1, raising=False)
+    monkeypatch.setattr(storage, 'BLOB_DISK_CAPACITY', 12, raising=False)
+    remote = GitRemote({})
+    a, b, c = [remote.blob(bytes([i]) * 6) for i in range(3)]
+    storage_transport = remote.transport()
+    storage_transport._blob(a)
+    storage_transport._blob(b)
+    storage_transport._blob(a)  # a is now newer than b
+    storage_transport._blob(c)
+    assert storage_transport._verified_blob_disk_path(a).exists()
+    assert not storage_transport._verified_blob_disk_path(b).exists()
+    assert storage_transport._verified_blob_disk_path(c).exists()
+    assert storage_transport._blob(b) == remote.blobs[b]
+
+
+def test_disk_cache_unavailable_preserves_verified_memory_fallback(monkeypatch):
+    monkeypatch.setattr(storage, 'BLOB_DISK_THRESHOLD', 1)
+    remote = GitRemote({})
+    sha = remote.blob(b'verified fallback')
+    transport = remote.transport()
+    def unavailable(*args):
+        raise OSError('disk unavailable')
+    monkeypatch.setattr(transport, '_cache_large_blob', unavailable)
+    assert transport._blob(sha) == remote.blobs[sha]
+    assert transport._blob(sha) == remote.blobs[sha]
+    assert len([s for m,s in remote.calls if m == 'GET' and s.startswith('/git/blobs/')]) == 1

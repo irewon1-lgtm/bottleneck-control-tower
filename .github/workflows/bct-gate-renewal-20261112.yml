@@ -260,6 +260,7 @@ jobs:
                   'verified_root_files':proof2['verified_root_files']}))
               with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                   output.write('published=true\n')
+                  output.write('new_main='+created['sha']+'\n')
           PY
       - name: Trigger existing source-free private ACK recovery, not CPU inference
         if: ${{ steps.attest.outputs.published == 'true' }}
@@ -285,3 +286,34 @@ jobs:
             "repos/$GITHUB_REPOSITORY/actions/workflows/future-bottleneck.yml/dispatches" \
             --input "$RUNNER_TEMP/candidates-request.json" >/dev/null
           echo 'Guarded CPU workflow requested; successful mixed processing is not yet proven.'
+      - name: Trigger exact attested-main S7 preview
+        if: ${{ !cancelled() && steps.attest.outputs.published == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_HEAD: ${{ steps.attest.outputs.new_main }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD" =~ ^[a-f0-9]{40}$ ]]
+          current=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')
+          if [[ "$current" != "$EXPECTED_HEAD" ]]; then
+            echo 'S7_PREVIEW_SUPERSEDED_MAIN_NO_DISPATCH'
+            exit 0
+          fi
+          # A receipt-only GitHub Actions commit does not itself trigger push
+          # workflows. Explicitly request the exact-main read-only preview,
+          # unless schedule/another trigger has already started or passed it.
+          workflow=bct-s7-research-dashboard-preview.yml
+          matching=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" \
+            -f head_sha="$EXPECTED_HEAD" -f per_page=100 \
+            --jq '.workflow_runs | any(.head_sha == "'$EXPECTED_HEAD'" and (.status != "completed" or .conclusion == "success"))')
+          if [[ "$matching" == "true" ]]; then
+            echo 'S7_PREVIEW_ALREADY_ACTIVE_OR_SUCCESS'
+            exit 0
+          fi
+          [[ "$matching" == "false" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" == "$EXPECTED_HEAD" ]]
+          printf '%s\n' '{"ref":"main"}' > "$RUNNER_TEMP/s7-request.json"
+          gh api --method POST \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/bct-s7-research-dashboard-preview.yml/dispatches" \
+            --input "$RUNNER_TEMP/s7-request.json" >/dev/null
+          echo 'Exact S7 preview requested; actual preview and Pages deployment remain unverified.'

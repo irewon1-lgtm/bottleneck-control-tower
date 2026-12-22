@@ -77,3 +77,50 @@ def test_completed_gate_is_authenticated_inside_job_even_if_event_fields_are_mis
     assert TEXT.count("if: ${{ steps.attest.outputs.published == 'true' }}") == 2
     assert TEXT.index('GATE_NON_ATTESTABLE_EVENT_NO_WRITE') < TEXT.index('verify_release(api, receipt')
     assert TEXT.index('GATE_RELEASE_RECEIPT_COMMITTED') < TEXT.index("output.write('published=true")
+
+
+def test_attested_main_explicitly_resumes_same_head_s7_preview():
+    # Receipt-only main is a new SHA. Actions-generated commits do not
+    # trigger push runs, and candidate/V4 workflow_dispatch is not repository_dispatch.
+    # Pages must find a preview bound to THIS new SHA rather than bypass its guard.
+    assert "Trigger exact attested-main S7 preview" in TEXT
+    assert "S7_PREVIEW_ALREADY_ACTIVE_OR_SUCCESS" in TEXT
+    assert "s7-research-dashboard-preview.yml/dispatches" in TEXT
+    assert "steps.attest.outputs.new_main" in TEXT
+    assert TEXT.index("GATE_RELEASE_RECEIPT_COMMITTED") < TEXT.index("Trigger exact attested-main S7 preview")
+
+
+def test_s7_preview_dispatch_shell_keeps_generation_and_deduplicates(tmp_path):
+    import os
+    import subprocess
+    import yaml
+    step=next(s for s in yaml.safe_load(TEXT)["jobs"]["attest-and-recover"]["steps"]
+              if s.get("name")=="Trigger exact attested-main S7 preview")
+    fake=tmp_path/"gh"
+    fake.write_text("""#!/bin/bash
+set -eu
+if [[ "$*" == *'/branches/main'* ]]; then
+  echo "$MOCK_HEAD"
+elif [[ "$*" == *'/runs '* ]]; then
+  echo "$MOCK_MATCH"
+elif [[ "$*" == *'/dispatches '* ]]; then
+  printf 'POST\n' >> "$POST_LOG"
+else
+  exit 7
+fi
+""")
+    fake.chmod(0o755)
+    expected="a"*40
+    log=tmp_path/"posts"
+    for head,match,expected_posts,success in [
+        (expected,"false",1,True),(expected,"true",0,True),
+        ("b"*40,"false",0,True),(expected,"invalid",0,False),
+    ]:
+        log.write_text("")
+        env={**os.environ,"PATH":str(tmp_path)+":"+os.environ["PATH"],
+             "EXPECTED_HEAD":expected,"MOCK_HEAD":head,"MOCK_MATCH":match,
+             "POST_LOG":str(log),"RUNNER_TEMP":str(tmp_path),
+             "GITHUB_REPOSITORY":"example/test"}
+        result=subprocess.run(["bash","-c",step["run"]],env=env,capture_output=True,text=True)
+        assert (result.returncode==0)==success
+        assert log.read_text().count("POST")==expected_posts
