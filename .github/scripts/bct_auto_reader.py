@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import time
+from threading import Lock
 from urllib.request import urlopen
 
 from bct.future_github import GitHubTransport
@@ -62,6 +63,8 @@ def assess_current_cpu_batch(report, *, expected_reads=5):
         'released_code_proof': (isinstance(report.get('release_proof'), dict)
             and report['release_proof'].get('status') == 'PASS'),
         'cost_zero': report.get('paid_fallback_calls') == 0,
+        'native_parallel_overlap': (report.get('native_parallel_slots', 1) == 1 or
+            (report.get('native_parallel_slots') == 2 and report.get('peak_inflight_completions') == 2)),
     }
 
 
@@ -96,6 +99,44 @@ def fresh_native_event_guard(candidates, tracking):
 
     return reserve
 
+
+
+def native_server_capacity(config, parallel_reads):
+    if type(parallel_reads) is not int or parallel_reads not in (1, 2):
+        raise ValueError('invalid native parallel count')
+    context = config['context_tokens']
+    if type(context) is not int or context <= 0:
+        raise ValueError('invalid native context size')
+    return ['-c', str(context * parallel_reads), '-np', str(parallel_reads)]
+
+
+def verify_native_slots(slots, config, parallel_reads):
+    if (not isinstance(slots, list) or len(slots) != parallel_reads
+            or any(not isinstance(s, dict) or type(s.get('id')) is not int
+                   or type(s.get('n_ctx')) is not int
+                   or s['n_ctx'] < config['context_tokens'] for s in slots)
+            or len({s['id'] for s in slots}) != parallel_reads):
+        raise ValueError('native slot capacity failed; no context reduction permitted')
+
+
+class NativeRequestOverlap:
+    """Count simultaneous local completion requests without storing any text."""
+    def __init__(self, request):
+        self.request = request
+        self.lock = Lock()
+        self.active = self.peak = 0
+
+    def __call__(self, path, value):
+        if path != '/completion':
+            return self.request(path, value)
+        with self.lock:
+            self.active += 1
+            self.peak = max(self.peak, self.active)
+        try:
+            return self.request(path, value)
+        finally:
+            with self.lock:
+                self.active -= 1
 
 
 def main():
@@ -150,19 +191,25 @@ def main():
                           'quarantined_versions':len(historic_holds)}),flush=True)
     reserve_fresh_event = fresh_native_event_guard(c.document, t.document)
     config = json.loads(Path('config/bct-local-reader.json').read_text())
+    # Two-slot pilot is explicit; ordinary automated runs remain one slot
+    # until real native evidence justifies the change. No new runner.
+    parallel_reads = int(os.environ.get('BCT_NATIVE_PARALLEL_READS', '1'))
+    capacity = native_server_capacity(config, parallel_reads)
     process = None
     returned = []
+    receipt_lock = Lock()
     def observe(value):
         value.update(run_id=os.environ['GITHUB_RUN_ID'])
-        returned.append(value)
-        with (root/'private-auto-native-execution.jsonl').open('a') as journal:
-            journal.write(json.dumps(value, ensure_ascii=False)+'\n'); journal.flush(); os.fsync(journal.fileno())
+        with receipt_lock:
+            returned.append(value)
+            with (root/'private-auto-native-execution.jsonl').open('a') as journal:
+                journal.write(json.dumps(value, ensure_ascii=False)+'\n'); journal.flush(); os.fsync(journal.fileno())
     try:
         binary, weight, setup_receipt = setup(root, config)
         with (root/'automatic-reader-server.log').open('w') as server_log:
             process = subprocess.Popen([str(binary), '-m', str(weight), '--alias', config['alias'],
-                '--host', '127.0.0.1', '--port', '8080', '-c', str(config['context_tokens']),
-                '-t', '4', '-tb', '4', '-np', '1', '--no-context-shift', '--log-disable'],
+                '--host', '127.0.0.1', '--port', '8080', *capacity,
+                '-t', '4', '-tb', '4', '--no-context-shift', '--log-disable'],
                 stdout=server_log, stderr=subprocess.STDOUT)
             deadline = time.monotonic()+120
             while True:
@@ -176,7 +223,12 @@ def main():
             # The standard CPU runner needed 140–156s for successful bodies;
             # the longer exact FULL sources exceeded the former 180s deadline.
             # Keep input/output/context unchanged; grant a bounded 600s read.
+            if parallel_reads > 1:
+                with urlopen('http://127.0.0.1:8080/slots', timeout=5) as response:
+                    verify_native_slots(json.load(response), config, parallel_reads)
             reader = LocalCPUQuickReader(setup_receipt, timeout=600, receipt_observer=observe)
+            overlap = NativeRequestOverlap(reader.requester)
+            reader.requester = overlap
             retries = json.loads(Path('config/bct-cpu-timeout-recovery.json').read_text())
             retry_keys = {(r['document_id'], r['body_sha256']) for r in retries['versions']}
             needed = any(r.get('state') == 'ERROR' and r.get('reason') == 'TimeoutError'
@@ -220,7 +272,8 @@ def main():
             report = run_worker(transport, 'future-candidates.json', 'future-tracking.json',
                 reader=reader, cache_dir=cache, limit=5, max_input_chars=12000, recent_reserve=2,
                 source_eligible=ready, retry_failed=retry_confirmed,
-                review_mode='API_REVIEW', input_rate=0, output_rate=0)
+                review_mode='API_REVIEW', input_rate=0, output_rate=0,
+                parallel_reads=parallel_reads)
         after_head = transport.last_commit or transport.head()
         after_c = transport.read_at('future-candidates.json', after_head)
         after_t = transport.read_at('future-tracking.json', after_head)
@@ -233,6 +286,8 @@ def main():
                 raise ValueError('quarantined historical judgment changed during automatic reading')
         report.update(run_id=os.environ['GITHUB_RUN_ID'], release_proof=release_proof,
             actual_returned_native_calls=len(returned), paid_fallback_calls=0,
+            native_parallel_slots=parallel_reads, peak_inflight_completions=overlap.peak,
+            actual_batch_elapsed_ms=round(report.get('elapsed_seconds', 0)*1000),
             source_eligibility='EXACT_FULL_PROVENANCE_OR_VERIFIED_RECOVERED_SOURCE',
             input_budget_held_versions=[{'document_id': d, 'body_sha256': h} for d, h in sorted(budget_held)],
             prediction_performance='UNVERIFIED',
@@ -253,6 +308,8 @@ def main():
             'held_prior_version_states': report.get('held_prior_version_states'),
             'cpu_batch_gate': 'PASS' if passed else 'FAIL', 'checks': checks,
             'paid_fallback_calls': report.get('paid_fallback_calls'),
+            'native_parallel_slots': parallel_reads, 'peak_inflight_completions': overlap.peak,
+            'actual_batch_elapsed_ms': report.get('actual_batch_elapsed_ms'),
         }, sort_keys=True), flush=True)
         return 0 if passed else 1
     finally:

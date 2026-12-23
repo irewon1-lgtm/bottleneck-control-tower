@@ -11,7 +11,6 @@ from urllib.error import HTTPError
 import pytest
 
 from bct.future_bottleneck import run as collect
-from bct.future_body import cache_body, read_cached_body
 from bct.future_reader import OpenAIQuickReader, estimated_cost
 from bct.future_review import queue_summary
 from bct.future_store import LocalJSONTransport
@@ -422,3 +421,60 @@ def test_worker_redacts_unapproved_runtime_exception_messages(tmp_path):
     assert failure["reason"]=="RuntimeError"
     assert "error_code" not in failure
     assert "private source" not in json.dumps(result)
+
+def test_two_parallel_reads_are_claimed_before_inference_and_saved_serially(tmp_path):
+    from threading import Barrier, Lock
+    paths=sources(tmp_path,5,recent=(3,4))
+    _, candidates, tracking, _=paths
+    original=json.loads(candidates.read_text())['results']
+    barrier=Barrier(2,timeout=3)
+    active=0
+    peak=0
+    guard=Lock()
+    def reader(payload):
+        nonlocal active,peak
+        current=json.loads(tracking.read_text())
+        assert current['runs'][LOCK_ID]['state']=='RUNNING'
+        assert any(v.get('state')=='RUNNING' and v.get('document_id')==payload['document_id']
+            for v in current['runs'].values())
+        with guard:
+            active+=1
+            peak=max(peak,active)
+        try:
+            if payload['document_id'] in ('0','1','2','3'):
+                barrier.wait()
+            if payload['document_id']=='1':
+                raise TimeoutError()
+            return reply(payload)
+        finally:
+            with guard: active-=1
+    result=execute(paths,reader,limit=5,recent_reserve=2,parallel_reads=2,input_rate=0,output_rate=0)
+    assert peak==2
+    assert [r['document_id'] for r in result['results']]==['0','1','2','3','4']
+    assert result['counts']=={'SUCCESS':4,'ERROR':1}
+    assert result['model_calls']==5 and result['duplicate_auto_reviews']==0
+    assert result['source_records_unchanged'] and result['summary_saved']
+    assert len(json.loads(tracking.read_text())['reviews'])==4
+    assert json.loads(candidates.read_text())['results']==original
+    later=execute(paths,limit=5,parallel_reads=2,input_rate=0,output_rate=0)
+    assert later['attempted']==0 and later['held_prior_version_states']=={'ERROR':1}
+
+
+@pytest.mark.parametrize('parallel,rate',[(3,0),(True,0),(2,1),(2,None)])
+def test_parallel_reads_limit_and_free_only(tmp_path,parallel,rate):
+    paths=sources(tmp_path,3)
+    _,_,tracking,_=paths
+    with pytest.raises(ValueError,match='parallel'):
+        execute(paths,limit=3,parallel_reads=parallel,input_rate=rate,output_rate=0)
+    assert json.loads(tracking.read_text())=={}
+
+
+def test_parallel_duplicate_event_body_falls_back_to_serial_reuse(tmp_path):
+    paths=sources(tmp_path,2)
+    c=json.loads(paths[1].read_text())
+    c['results']['1']={**deepcopy(c['results']['0']),'id':'1','url':'https://example.test/1'}
+    paths[1].write_text(json.dumps(c))
+    result=execute(paths,limit=2,parallel_reads=2,input_rate=0,output_rate=0)
+    assert result['effective_parallel_reads']==1
+    assert result['model_calls']==1 and result['results'][1]['reused'] is True
+    assert result['duplicate_auto_reviews']==0 and result['after']['completed_documents']==2

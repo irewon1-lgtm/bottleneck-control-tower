@@ -117,3 +117,47 @@ def test_reused_document_is_not_counted_as_a_fifth_native_inference():
     report['model_calls'] = 4
     report['actual_returned_native_calls'] = 4
     assert assess_current_cpu_batch(report)['native_cpu_receipts'] is False
+
+
+def test_two_native_slots_preserve_each_full_context_and_reject_smaller_slot():
+    from bct_auto_reader import native_server_capacity, verify_native_slots
+    config={'context_tokens':16384}
+    assert native_server_capacity(config,1)==['-c','16384','-np','1']
+    assert native_server_capacity(config,2)==['-c','32768','-np','2']
+    verify_native_slots([{'id':0,'n_ctx':16384},{'id':1,'n_ctx':16384}],config,2)
+    for slots in ([{'id':0,'n_ctx':8192},{'id':1,'n_ctx':8192}],
+                  [{'id':0,'n_ctx':16384}], [{'id':0,'n_ctx':16384},{'id':0,'n_ctx':16384}]):
+        with pytest.raises(ValueError, match='native slot'):
+            verify_native_slots(slots,config,2)
+    with pytest.raises(ValueError, match='parallel'):
+        native_server_capacity(config,3)
+
+
+def test_native_completion_overlap_counts_only_actual_completion_requests():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from bct_auto_reader import NativeRequestOverlap
+    barrier=Barrier(2,timeout=3)
+    def request(path,value):
+        if path=='/completion':
+            barrier.wait()
+            if value==2:
+                raise TimeoutError()
+        return {'value':value}
+    wrapped=NativeRequestOverlap(request)
+    assert wrapped('/tokenize',0)=={'value':0} and wrapped.peak==0
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        one=pool.submit(wrapped,'/completion',1)
+        two=pool.submit(wrapped,'/completion',2)
+        assert one.result()=={'value':1}
+        with pytest.raises(TimeoutError):
+            two.result()
+    assert wrapped.peak==2 and wrapped.active==0
+
+
+def test_two_slot_pilot_never_claims_parallel_success_without_observed_overlap():
+    report=previous_failure_with_five_successes()
+    report.update(native_parallel_slots=2, peak_inflight_completions=1)
+    assert not all(assess_current_cpu_batch(report).values())
+    report['peak_inflight_completions']=2
+    assert all(assess_current_cpu_batch(report).values())

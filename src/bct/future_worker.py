@@ -6,6 +6,8 @@ stopped before its claim is released. This avoids overlapping paid model calls.
 import argparse
 from copy import deepcopy
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -112,11 +114,15 @@ def _recent_current_source(item, candidates, now):
 def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
                limit=10, max_input_chars=12000, retry_failed=False,
                input_rate=None, output_rate=None, fetcher=fetch_html, require_pilot_gates=False,
-               review_mode="MANUAL_REVIEW", source_eligible=None, recent_reserve=0):
+               review_mode="MANUAL_REVIEW", source_eligible=None, recent_reserve=0, parallel_reads=1):
     if not 1 <= limit <= 50 or not 1 <= max_input_chars <= 12000:
         raise ValueError("invalid worker batch/input limit")
     if type(recent_reserve) is not int or not 0 <= recent_reserve < limit:
         raise ValueError("invalid recent reservation; preserve at least one FIFO slot")
+    if type(parallel_reads) is not int or not 1 <= parallel_reads <= 2:
+        raise ValueError("invalid bounded parallel reader count")
+    if parallel_reads > 1 and (input_rate != 0 or output_rate != 0 or require_pilot_gates):
+        raise ValueError("parallel reading requires explicit zero-cost non-pilot mode")
     # Validate explicit prices before claims or API calls.
     estimated_cost({"input_tokens": 0, "output_tokens": 0}, input_rate, output_rate)
     run_id = "quick-worker-" + uuid.uuid4().hex
@@ -198,7 +204,7 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
                 "selected_current_recent":sum(_recent_current_source(item,candidates,now) for item,_ in pending),
             }
         report['held_prior_version_states'] = dict(held_states)
-        for original, work_id in pending:
+        def prepare(original, work_id, pool):
             case_started = perf_counter()
             result = {"document_id": original["document_id"], "body_sha256": original["body_sha256"],
                       "event_id": event_by_version[(original["document_id"], original["body_sha256"])],
@@ -209,7 +215,7 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
             item = next((x for x in queue_items(candidates, tracking)["quick"]
                          if x["document_id"] == original["document_id"] and x["body_sha256"] == original["body_sha256"]), None)
             if item is None:
-                continue
+                return None
             previous = _runs(tracking).get(work_id, {})
             if previous.get('state') in ('ERROR', 'BLOCKED'):
                 # A changed-condition retry retains the exact prior failure
@@ -227,6 +233,9 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
             }}}, run_id + "-claim-" + work_id, tracking)
             review_id = "auto-quick-" + _key(item["document_id"], item["body_sha256"], READER_VERSION, item["resume_at"])
             decision, metadata = None, {}
+            future = None
+            payload = None
+            prior = None
             try:
                 prior = next((r for r in tracking.get("reviews", {}).values()
                               if r.get("worker_event_id") == result["event_id"]
@@ -264,10 +273,37 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
                             result.update(state="BLOCKED", reason="INPUT_BUDGET_EXCEEDED")
                         else:
                             report["model_calls"] += 1
-                            response = reader(payload)
-                            decision = validate_output(response["review"], payload)
-                            metadata = {"worker_provider": response.get("provider"), "worker_model": response.get("model")}
-                            result.update(response.get("usage", {}))
+                            if pool is None:
+                                response = reader(payload)
+                                decision = validate_output(response["review"], payload)
+                                metadata = {"worker_provider": response.get("provider"), "worker_model": response.get("model")}
+                                result.update(response.get("usage", {}))
+                            else:
+                                future = pool.submit(reader, payload)
+            except Exception as exc:
+                decision = None  # A failed preparation must never save a partial decision.
+                # Provider errors may contain source text or credentials; never
+                # store or print arbitrary exception messages. Preserve only
+                # predefined internal failure codes for recoverable diagnosis.
+                result.update(state="ERROR", reason=type(exc).__name__)
+                if type(exc) is RuntimeError and str(exc) in (
+                    "REVIEW_SAVE_UNCONFIRMED",
+                    "ACCESS_SAVE_UNCONFIRMED",
+                    "WORKER_CLAIM_LOST",
+                ):
+                    result["error_code"] = str(exc)
+            return (item, work_id, result, review_id, decision, metadata, prior, case_started, future, payload)
+
+        def finish(prepared):
+            if prepared is None:
+                return
+            item, work_id, result, review_id, decision, metadata, prior, case_started, future, payload = prepared
+            try:
+                if future is not None:
+                    response = future.result()
+                    decision = validate_output(response["review"], payload)
+                    metadata = {"worker_provider": response.get("provider"), "worker_model": response.get("model")}
+                    result.update(response.get("usage", {}))
                 if decision is not None:
                     # Metadata/identities come from the worker, never model JSON.
                     review = {**decision, **metadata, "review_id": review_id,
@@ -297,6 +333,23 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
             _patch(transport, tracking_path, {"runs": {work_id: {**result, "run_id": run_id, "finished_at": _now()}}},
                    run_id + "-result-" + work_id, tracking)
             report["results"].append(result)
+
+        # Identical event/body references may reuse a durable review. Keep that
+        # behavior serial rather than issuing two native calls for one event.
+        event_keys = [(event_by_version[(item["document_id"], item["body_sha256"])],
+                       item["body_sha256"]) for item, _ in pending]
+        effective = parallel_reads if len(set(event_keys)) == len(event_keys) else 1
+        if parallel_reads > 1:
+            report["requested_parallel_reads"] = parallel_reads
+            report["effective_parallel_reads"] = effective
+        # Only inference runs concurrently. This coordinator owns every
+        # claim, body access, validated result and CAS write. Finish each
+        # group in queue order and wait for calls before releasing the lock.
+        with (ThreadPoolExecutor(max_workers=effective) if effective > 1 else nullcontext()) as pool:
+            for offset in range(0, len(pending), effective):
+                prepared = [prepare(item, work_id, pool) for item, work_id in pending[offset:offset+effective]]
+                for case in prepared:
+                    finish(case)
         report.update(state="FINISHED", attempted=len(report["results"]), elapsed_seconds=perf_counter() - started,
                       finished_at=_now(), counts=dict(Counter(x["state"] for x in report["results"])))
         report["mean_seconds"] = report["elapsed_seconds"] / report["attempted"] if report["attempted"] else None

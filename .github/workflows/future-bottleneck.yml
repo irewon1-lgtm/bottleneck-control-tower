@@ -9,6 +9,11 @@ on:
         description: Recover a frozen operational body selection through the existing pipeline
         type: boolean
         default: false
+      native_parallel_reads:
+        description: Explicit bounded native two-slot pilot (default single slot)
+        type: choice
+        options: ['1', '2']
+        default: '1'
   workflow_run:
     workflows: ['RSS live environment check']
     types: [completed]
@@ -307,6 +312,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BCT_PUBLIC_REPOSITORY: ${{ github.event.repository.private == false }}
+          BCT_NATIVE_PARALLEL_READS: ${{ inputs.native_parallel_reads || '1' }}
         run: python .github/scripts/bct_auto_reader.py
       - name: Publish atomic operating queue
         id: atomic_operating_queue
