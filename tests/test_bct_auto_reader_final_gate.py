@@ -161,3 +161,25 @@ def test_two_slot_pilot_never_claims_parallel_success_without_observed_overlap()
     assert not all(assess_current_cpu_batch(report).values())
     report['peak_inflight_completions']=2
     assert all(assess_current_cpu_batch(report).values())
+
+def test_native_batch_plan_is_bounded_and_single_slot_for_ten():
+    from bct_auto_reader import native_batch_plan
+    assert native_batch_plan('5', 1) == (5, 2)
+    assert native_batch_plan('5', 2) == (5, 2)
+    assert native_batch_plan('10', 1) == (10, 4)
+    for limit, slots in [('10', 2), ('20', 1), ('0', 1), ('-1', 1),
+                         ('foo', 1), ('5', 3), ('5', True)]:
+        with pytest.raises(ValueError):
+            native_batch_plan(limit, slots)
+
+
+def test_ten_pilot_still_requires_ten_distinct_native_completions():
+    report = previous_failure_with_five_successes()
+    assert not all(assess_current_cpu_batch(report, expected_reads=10).values())
+    report.update(attempted=10, completed_delta=10, counts={'SUCCESS':10},
+                  model_calls=10, actual_returned_native_calls=10)
+    report['results'].extend({'state':'SUCCESS','document_id':f'additional-{i}',
+                              'body_sha256':f'sha-new-{i}'} for i in range(5))
+    assert all(assess_current_cpu_batch(report, expected_reads=10).values())
+    report['results'][-1] = report['results'][0].copy()
+    assert not all(assess_current_cpu_batch(report, expected_reads=10).values())

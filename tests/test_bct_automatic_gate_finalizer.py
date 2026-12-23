@@ -61,8 +61,9 @@ def test_no_approval_from_dispatch_or_unverified_candidate():
         "Resume existing CPU candidate cycle after BOTH Gate receipts")
 
 
-def test_attested_candidate_dispatch_is_bounded_two_slot_pilot():
+def test_attested_candidate_dispatch_is_bounded_serial_ten_pilot():
     step=ATTEST.split('Resume existing CPU candidate cycle after BOTH Gate receipts',1)[1].split(
         'Trigger exact attested-main S7 preview',1)[0]
-    assert '"native_parallel_reads":"2"' in step
+    assert '"native_parallel_reads":"1"' in step
+    assert '"native_batch_reads":"10"' in step
     assert 'steps.attest.outputs.published' in step
