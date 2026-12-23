@@ -34,8 +34,12 @@ def test_queue_publish_has_reserved_bounded_job_time():
     # but the step was marked timed out before clean process exit. Reserve
     # >=40m for publish/readback plus preparatory/final margin.
     assert collector['timeout-minutes'] >= 40
-    assert reader['timeout-minutes'] >= 60
+    assert reader['timeout-minutes'] == "${{ inputs.native_batch_reads == '10' && 95 || 65 }}"
+    assert job['timeout-minutes'] == "${{ inputs.native_batch_reads == '10' && 240 || 210 }}"
     assert queue['timeout-minutes'] >= 40
-    assert job['timeout-minutes'] >= (collector['timeout-minutes'] + reader['timeout-minutes'] + queue['timeout-minutes'] + 20)
+    # Verify the original safety margin for BOTH explicit inputs.
+    for reader_minutes, job_minutes in [(65, 210), (95, 240)]:
+        assert reader_minutes >= 60
+        assert job_minutes >= collector['timeout-minutes'] + reader_minutes + queue['timeout-minutes'] + 20
     assert 'steps.full_body_cpu_reader.conclusion' in queue['if']
     assert 'steps.candidate_sidecar_publish.conclusion' in queue['if']

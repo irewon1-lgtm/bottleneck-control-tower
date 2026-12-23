@@ -101,6 +101,14 @@ def fresh_native_event_guard(candidates, tracking):
 
 
 
+def native_batch_plan(batch_reads, parallel_reads):
+    """Bound batch expansion independently from CPU concurrency."""
+    if (batch_reads not in ("5", "10") or type(parallel_reads) is not int
+            or parallel_reads not in (1, 2) or (batch_reads == "10" and parallel_reads != 1)):
+        raise ValueError("unsupported native batch plan")
+    return (5, 2) if batch_reads == "5" else (10, 4)
+
+
 def native_server_capacity(config, parallel_reads):
     if type(parallel_reads) is not int or parallel_reads not in (1, 2):
         raise ValueError('invalid native parallel count')
@@ -140,6 +148,9 @@ class NativeRequestOverlap:
 
 
 def main():
+    started = time.monotonic()
+    parallel_reads = int(os.environ.get("BCT_NATIVE_PARALLEL_READS", "1"))
+    batch_reads, recent_reserve = native_batch_plan(os.environ.get("BCT_NATIVE_BATCH_READS", "5"), parallel_reads)
     if os.environ.get('GITHUB_REF') != 'refs/heads/main' or os.environ.get('BCT_PUBLIC_REPOSITORY') != 'true':
         raise ValueError('released main on a standard public repository runner required')
     temporary = Path(os.environ['RUNNER_TEMP'])
@@ -193,7 +204,6 @@ def main():
     config = json.loads(Path('config/bct-local-reader.json').read_text())
     # Two-slot pilot is explicit; ordinary automated runs remain one slot
     # until real native evidence justifies the change. No new runner.
-    parallel_reads = int(os.environ.get('BCT_NATIVE_PARALLEL_READS', '1'))
     capacity = native_server_capacity(config, parallel_reads)
     process = None
     returned = []
@@ -205,6 +215,7 @@ def main():
             with (root/'private-auto-native-execution.jsonl').open('a') as journal:
                 journal.write(json.dumps(value, ensure_ascii=False)+'\n'); journal.flush(); os.fsync(journal.fileno())
     try:
+        runtime_started = time.monotonic()
         binary, weight, setup_receipt = setup(root, config)
         with (root/'automatic-reader-server.log').open('w') as server_log:
             process = subprocess.Popen([str(binary), '-m', str(weight), '--alias', config['alias'],
@@ -226,6 +237,7 @@ def main():
             if parallel_reads > 1:
                 with urlopen('http://127.0.0.1:8080/slots', timeout=5) as response:
                     verify_native_slots(json.load(response), config, parallel_reads)
+            runtime_elapsed_ms = round((time.monotonic() - runtime_started) * 1000)
             reader = LocalCPUQuickReader(setup_receipt, timeout=600, receipt_observer=observe)
             overlap = NativeRequestOverlap(reader.requester)
             reader.requester = overlap
@@ -270,7 +282,7 @@ def main():
                     return False  # Keep the full source pending, never truncate.
                 return reserve_fresh_event(item)
             report = run_worker(transport, 'future-candidates.json', 'future-tracking.json',
-                reader=reader, cache_dir=cache, limit=5, max_input_chars=12000, recent_reserve=2,
+                reader=reader, cache_dir=cache, limit=batch_reads, max_input_chars=12000, recent_reserve=recent_reserve,
                 source_eligible=ready, retry_failed=retry_confirmed,
                 review_mode='API_REVIEW', input_rate=0, output_rate=0,
                 parallel_reads=parallel_reads)
@@ -284,7 +296,15 @@ def main():
                 'versions',{}).get(body_sha256)
             if digest(current)!=old_digest:
                 raise ValueError('quarantined historical judgment changed during automatic reading')
+        input_chars = [r.get('input_characters') for r in report.get('results', [])]
+        tokens = report.get('token_totals', {})
         report.update(run_id=os.environ['GITHUB_RUN_ID'], release_proof=release_proof,
+            requested_batch_reads=batch_reads,
+            preparation_elapsed_ms=round((runtime_started-started)*1000),
+            runtime_setup_elapsed_ms=runtime_elapsed_ms,
+            reader_wall_elapsed_ms=round((time.monotonic()-started)*1000),
+            input_characters_total=sum(input_chars) if input_chars and all(type(n) is int for n in input_chars) else None,
+            input_tokens_total=tokens.get('input_tokens'), output_tokens_total=tokens.get('output_tokens'),
             actual_returned_native_calls=len(returned), paid_fallback_calls=0,
             native_parallel_slots=parallel_reads, peak_inflight_completions=overlap.peak,
             actual_batch_elapsed_ms=round(report.get('elapsed_seconds', 0)*1000),
@@ -295,10 +315,10 @@ def main():
             historical_judgment_state='PARTIAL_UNVERIFIED_HISTORY' if historic_holds else 'PASS',
             full_clean_status='BLOCKED_HISTORICAL_DRIFT' if historic_holds else 'ELIGIBLE_FOR_VERIFICATION')
         (root/'automatic-reader-report.json').write_text(json.dumps(report, indent=2)+'\n')
-        checks = assess_current_cpu_batch(report)
+        checks = assess_current_cpu_batch(report, expected_reads=batch_reads)
         passed = all(checks.values())
         # Report individual release reasons. Historical ERROR/BLOCKED holds stay
-        # visible but do not falsely invalidate five verified current successes.
+        # visible but do not falsely invalidate verified current successes.
         print(json.dumps({
             'run_id': report.get('run_id'), 'state': report.get('state'),
             'counts': report.get('counts'),
@@ -310,6 +330,9 @@ def main():
             'paid_fallback_calls': report.get('paid_fallback_calls'),
             'native_parallel_slots': parallel_reads, 'peak_inflight_completions': overlap.peak,
             'actual_batch_elapsed_ms': report.get('actual_batch_elapsed_ms'),
+            'requested_batch_reads': batch_reads,
+            'runtime_setup_elapsed_ms': runtime_elapsed_ms,
+            'reader_wall_elapsed_ms': report.get('reader_wall_elapsed_ms'),
         }, sort_keys=True), flush=True)
         return 0 if passed else 1
     finally:

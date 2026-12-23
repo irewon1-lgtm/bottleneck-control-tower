@@ -14,6 +14,11 @@ on:
         type: choice
         options: ['1', '2']
         default: '1'
+      native_batch_reads:
+        description: Explicit bounded serial ten-read pilot (default five)
+        type: choice
+        options: ['5', '10']
+        default: '5'
   workflow_run:
     workflows: ['RSS live environment check']
     types: [completed]
@@ -94,7 +99,7 @@ jobs:
     # The former 75m job exhausted its time during final queue publication.
     # The Dec 22 queue reached verified commit at its 20m deadline;
     # reserve 40m for atomic publish/readback and a separate overall margin.
-    timeout-minutes: 210
+    timeout-minutes: ${{ inputs.native_batch_reads == '10' && 240 || 210 }}
     # Screen all source IDs for due status as before; change only eligible
     # fetch order. Bounded 6 concurrent workers and existing CAS publishing.
     steps:
@@ -307,12 +312,13 @@ jobs:
 
       - name: Read FULL sources with pinned cost-zero CPU reader
         id: full_body_cpu_reader
-        timeout-minutes: 65
+        timeout-minutes: ${{ inputs.native_batch_reads == '10' && 95 || 65 }}
         if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BCT_PUBLIC_REPOSITORY: ${{ github.event.repository.private == false }}
           BCT_NATIVE_PARALLEL_READS: ${{ inputs.native_parallel_reads || '1' }}
+          BCT_NATIVE_BATCH_READS: ${{ inputs.native_batch_reads || '5' }}
         run: python .github/scripts/bct_auto_reader.py
       - name: Publish atomic operating queue
         id: atomic_operating_queue

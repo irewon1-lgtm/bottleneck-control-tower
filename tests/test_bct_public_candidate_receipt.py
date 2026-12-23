@@ -36,6 +36,8 @@ def test_public_receipt_excludes_all_untrusted_text_even_on_failure(tmp_path):
         'run_id':'123','state':'FINISHED','model_calls':5,'actual_returned_native_calls':5,
         'counts':{'SUCCESS':5,sentinel:8},'summary_saved':True,'source_records_unchanged':True,
         'native_parallel_slots':2,'peak_inflight_completions':2,'actual_batch_elapsed_ms':180000,
+        'requested_batch_reads':10,'preparation_elapsed_ms':2000,'runtime_setup_elapsed_ms':5000,
+        'reader_wall_elapsed_ms':190000,'input_characters_total':12345, 'input_tokens_total':True,
         'results':[{'document_id':'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','body_sha256':'a'*64,
                     'state':'SUCCESS','review_id':sentinel,'reason':sentinel,'body':sentinel},
                    {'document_id':sentinel,'body_sha256':sentinel,'state':sentinel}]}))
@@ -52,6 +54,12 @@ def test_public_receipt_excludes_all_untrusted_text_even_on_failure(tmp_path):
     assert out['cpu']['native_parallel_slots']==2
     assert out['cpu']['peak_inflight_completions']==2
     assert out['cpu']['actual_batch_elapsed_ms']==180000
+    assert out['cpu']['requested_batch_reads']==10
+    assert out['cpu']['preparation_elapsed_ms']==2000
+    assert out['cpu']['runtime_setup_elapsed_ms']==5000
+    assert out['cpu']['reader_wall_elapsed_ms']==190000
+    assert out['cpu']['input_characters_total']==12345
+    assert 'input_tokens_total' not in out['cpu']
     assert out['cpu']['counts']=={'SUCCESS':5}
     assert out['cpu']['results']==[{'document_id':'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
                                    'body_sha256':'a'*64,'state':'SUCCESS'}]
