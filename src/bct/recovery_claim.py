@@ -11,7 +11,8 @@ import json
 from .future_reader import validate_output
 from .future_local_reader import LocalCPUQuickReader
 from .future_review import READER_VERSION, event_groups, save_review
-from .future_worker import _key, _patch, _runs
+from .future_worker import _key, _patch, _runs, _run_patch, LOCK_ID
+from .future_store import apply_owned_patch
 
 
 def reconcile_returned(transport, candidates_path, tracking_path, *, payload,
@@ -83,3 +84,108 @@ def reconcile_returned(transport, candidates_path, tracking_path, *, payload,
         raise RuntimeError('stopped owner review readback differs')
     return {'work_id': work_id, 'review_id': review_id, 'reconciliation_id': event_id,
             'preserved_result_sha256': result_hash, 'previous_claim': current}
+
+
+def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
+    """Recover only the global lock after an independently stopped hosted job.
+
+    A successful per-version save may be partial; it is not promoted here.
+    The existing review, progress, version and failure records remain intact.
+    Uncertain in-flight versions, missing receipts, and concurrent changes
+    fail closed. No model calls or source fetches are made by this recovery.
+    """
+    snapshot = transport.read(tracking_path)
+    tracking = snapshot.document
+    runs = _runs(tracking)
+    lock = runs.get(LOCK_ID, {})
+    if lock.get('state') != 'RUNNING':
+        return None
+    owner = lock.get('owner')
+    if not isinstance(owner, str) or not owner.startswith('quick-worker-'):
+        raise ValueError('unknown global worker owner')
+    binding = lock.get('hosting_execution')
+    pinned = binding is None
+    if pinned:
+        if (not legacy or legacy.get('owner') != owner
+                or legacy.get('claimed_at') != lock.get('claimed_at')):
+            raise ValueError('unbound legacy claim must have exact reviewed proof')
+        binding = legacy.get('hosting_execution')
+    if (not isinstance(binding, dict)
+            or type(binding.get('run_id')) is not int or binding['run_id'] <= 0
+            or type(binding.get('run_attempt')) is not int or binding['run_attempt'] <= 0
+            or not isinstance(binding.get('code_sha'), str)
+            or len(binding['code_sha']) != 40):
+        raise ValueError('invalid hosted claim binding')
+    rid, attempt, code_sha = (binding[k] for k in ('run_id', 'run_attempt', 'code_sha'))
+    run = transport.requester('GET', '/actions/runs/' + str(rid))
+    if (run.get('id') != rid or run.get('run_attempt') != attempt
+            or run.get('head_sha') != code_sha or run.get('head_branch') != 'main'
+            or run.get('path') != '.github/workflows/future-bottleneck.yml'
+            or run.get('status') != 'completed'
+            or run.get('conclusion') not in ('failure', 'cancelled', 'timed_out')):
+        raise ValueError('hosted worker run not independently confirmed stopped')
+    listing = transport.requester('GET', f'/actions/runs/{rid}/attempts/{attempt}/jobs?per_page=100')
+    jobs = listing['jobs']
+    matches = [j for j in jobs if j.get('name') == 'candidates']
+    if listing.get('total_count') != len(jobs) or len(matches) != 1:
+        raise ValueError('hosted worker job not uniquely identified')
+    job = matches[0]
+    if (job.get('run_id') != rid or job.get('run_attempt') != attempt
+            or job.get('head_sha') != code_sha or job.get('status') != 'completed'
+            or job.get('conclusion') not in ('failure', 'cancelled', 'timed_out')
+            or not isinstance(job.get('id'), int)
+            or (pinned and job['id'] != legacy.get('job_id'))):
+        raise ValueError('hosted worker job not independently confirmed stopped')
+    steps = [s for s in job.get('steps', [])
+             if s.get('name') == 'Read FULL sources with pinned cost-zero CPU reader']
+    if (len(steps) != 1 or steps[0].get('status') != 'completed'
+            or steps[0].get('conclusion') not in ('failure', 'cancelled', 'timed_out')):
+        raise ValueError('hosted reader step not independently confirmed stopped')
+
+    def stamp(value):
+        try:
+            parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            if parsed.tzinfo is not None:
+                return parsed
+        except (AttributeError, TypeError, ValueError):
+            pass
+        raise ValueError('invalid hosted reader timestamp')
+
+    step_start, step_end = (stamp(steps[0][k]) for k in ('started_at', 'completed_at'))
+    claimed_at = stamp(lock.get('claimed_at'))
+    if not step_start <= claimed_at <= step_end <= stamp(job.get('completed_at')):
+        raise ValueError('global claim does not belong to the stopped reader interval')
+    versions = {key: value for key, value in runs.items() if value.get('run_id') == owner}
+    if not versions or (pinned and sorted(versions) != sorted(legacy.get('version_ids', []))):
+        raise ValueError('stopped worker exact version records missing or different')
+    for key, version in versions.items():
+        if (not key.startswith('quick-version-') or version.get('state') != 'SUCCESS'
+                or not claimed_at <= stamp(version.get('finished_at')) <= step_end):
+            raise ValueError('uncertain exact version claim remains held')
+        review = tracking.get('reviews', {}).get(version.get('review_id'))
+        if (not isinstance(review, dict) or review.get('kind') != 'quick'
+                or review.get('worker_provider') != 'local-cpu'
+                or any(review.get(k) != version.get(k) for k in
+                       ('review_id', 'document_id', 'body_sha256', 'read_start'))):
+            raise ValueError('saved exact version review missing or different')
+    # No inference of a completed batch: only release the orphaned mutex.
+    # A single CAS of the entire current tracking document makes any concurrent
+    # state change a hard conflict; never rebase a proof of an older lock.
+    recovery_id = 'global-claim-recovery-' + _key(owner, rid, attempt, job['id'])
+    now = datetime.now(timezone.utc).isoformat()
+    event = {'type': 'stopped_host_global_claim_recovery', 'state': 'PASS',
+             'previous_claim': deepcopy(lock), 'hosting_execution': deepcopy(binding),
+             'host_job_id': job['id'], 'host_job_conclusion': job['conclusion'],
+             'host_reader_step': deepcopy(steps[0]), 'saved_versions': sorted(versions),
+             'reconciled_at': now, 'batch_completion_claimed': False}
+    patch = _run_patch({'runs': {LOCK_ID: {'state': 'IDLE', 'owner': owner,
+                      'released_at': now, 'recovery_id': recovery_id},
+                      recovery_id: event}}, tracking)
+    updated = apply_owned_patch(tracking, owner='review', patch=patch,
+                                operation_id=recovery_id, prepared_document=tracking)
+    transport.write(tracking_path, updated, snapshot.sha)
+    confirmed = transport.read(tracking_path).document
+    if confirmed != updated:
+        raise RuntimeError('global claim recovery readback differs')
+    return {'recovery_id': recovery_id, 'host_job_id': job['id'],
+            'saved_version_count': len(versions)}
