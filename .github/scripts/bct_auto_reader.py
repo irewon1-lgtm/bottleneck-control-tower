@@ -19,6 +19,7 @@ from bct.future_local_reader import LocalCPUQuickReader
 from bct.future_worker import run_worker, _runs
 from bct.future_review import READER_VERSION, event_groups
 from bct.recovery_auto_reader import eligible
+from bct.recovery_claim import recover_stopped_worker_lock
 from bct.recovery_preservation import verify, quarantine_changed_version_judgments, digest
 from bct.recovery_restore import copy_preserved_caches
 from bct.recovery_extent_retry import extent_retry_policy
@@ -185,6 +186,12 @@ def main():
     c = transport.read_at('future-candidates.json', head)
     t = transport.read_at('future-tracking.json', head)
     verify(c.document, t.document, baseline)
+    released = recover_stopped_worker_lock(transport, 'future-tracking.json',
+        legacy=json.loads(Path('config/bct-stopped-worker-lock.json').read_text()))
+    if released:
+        t = transport.read('future-tracking.json')
+        verify(c.document, t.document, baseline)
+        print(json.dumps({'stopped_host_global_claim_recovery': released}), flush=True)
     # The retained seal can be older than later intake. Report every changed
     # historic judgment, but do not delete or silently approve any version.
     # The unchanged identities, old reviews and completion records remain
@@ -285,7 +292,10 @@ def main():
                 reader=reader, cache_dir=cache, limit=batch_reads, max_input_chars=12000, recent_reserve=recent_reserve,
                 source_eligible=ready, retry_failed=retry_confirmed,
                 review_mode='API_REVIEW', input_rate=0, output_rate=0,
-                parallel_reads=parallel_reads)
+                parallel_reads=parallel_reads, hosting_execution={
+                    'run_id': int(os.environ['GITHUB_RUN_ID']),
+                    'run_attempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
+                    'code_sha': os.environ['GITHUB_SHA']})
         after_head = transport.last_commit or transport.head()
         after_c = transport.read_at('future-candidates.json', after_head)
         after_t = transport.read_at('future-tracking.json', after_head)

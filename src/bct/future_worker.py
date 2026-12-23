@@ -59,12 +59,13 @@ def _patch(transport, path, patch, operation, baseline):
     return result.document
 
 
-def claim(transport, path, run_id):
+def claim(transport, path, run_id, *, hosting_execution=None):
     latest = transport.read(path).document
     if _runs(latest).get(LOCK_ID, {}).get("state") == "RUNNING":
         return False
+    hosting_execution = hosting_execution or {"run_id": None, "run_attempt": None, "code_sha": None}
     result = store_patch(transport, path, owner="review",
-                         patch=_run_patch({"runs": {LOCK_ID: {"state": "RUNNING", "owner": run_id, "claimed_at": _now()}}}, latest),
+                         patch=_run_patch({"runs": {LOCK_ID: {"state": "RUNNING", "owner": run_id, "claimed_at": _now(), "hosting_execution": hosting_execution}}}, latest),
                          operation_id="claim-" + run_id, prepared_document=latest)
     return (result.status in ("APPLIED", "ALREADY_APPLIED")
             and _runs(result.document)[LOCK_ID].get("owner") == run_id)
@@ -114,7 +115,7 @@ def _recent_current_source(item, candidates, now):
 def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
                limit=10, max_input_chars=12000, retry_failed=False,
                input_rate=None, output_rate=None, fetcher=fetch_html, require_pilot_gates=False,
-               review_mode="MANUAL_REVIEW", source_eligible=None, recent_reserve=0, parallel_reads=1):
+               review_mode="MANUAL_REVIEW", source_eligible=None, recent_reserve=0, parallel_reads=1, hosting_execution=None):
     if not 1 <= limit <= 50 or not 1 <= max_input_chars <= 12000:
         raise ValueError("invalid worker batch/input limit")
     if type(recent_reserve) is not int or not 0 <= recent_reserve < limit:
@@ -150,7 +151,7 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
                                  for x in r.get("results", [])) for r in history)
             if not passed:
                 return {**report, "reason": f"PRIOR_LIVE_{required}_BATCH_REQUIRED", "attempted": 0}
-    if not claim(transport, tracking_path, run_id):
+    if not claim(transport, tracking_path, run_id, hosting_execution=hosting_execution):
         return {**report, "state": "BUSY", "reason": "WORKER_ALREADY_CLAIMED", "attempted": 0}
     started = perf_counter()
     try:

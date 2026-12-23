@@ -14,7 +14,7 @@ from bct.recovery_preservation import verify,seal
 from bct.recovery_queue import project,corrected_version
 from bct.recovery_pilot import resume_batches
 from bct.recovery_versions import append_observed_versions
-from bct.future_worker import _runs, LOCK_ID
+from bct.recovery_claim import recover_stopped_worker_lock
 
 
 def identity(*parts):
@@ -65,9 +65,13 @@ def execute():
     baseline=json.loads(Path('config/bct-recovery-preservation.json').read_text())
     transport=GitHubTransport(os.environ['GITHUB_REPOSITORY'],'future-bottleneck-data',os.environ['GITHUB_TOKEN'])
     c=transport.read('future-candidates.json');t=transport.read('future-tracking.json')
-    if _runs(t.document).get(LOCK_ID,{}).get('state')=='RUNNING':
-        raise RuntimeError('active worker claim blocks recovery publication')
     verify(c.document,t.document,baseline)
+    released = recover_stopped_worker_lock(transport, 'future-tracking.json',
+        legacy=json.loads(Path('config/bct-stopped-worker-lock.json').read_text()))
+    if released:
+        t=transport.read('future-tracking.json')
+        verify(c.document,t.document,baseline)
+        print(json.dumps({'stopped_host_global_claim_recovery': released}), flush=True)
     candidate_document,added_versions=append_observed_versions(c.document,versions,observations,root/'private-source-cache')
     records={(x['document_id'],x.get('body_sha256')):x for x in _records(candidate_document)}
     for evidence,expected_limits in ((qualification,(1,10,50)),(pilot,limits)):
