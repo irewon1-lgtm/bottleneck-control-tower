@@ -248,8 +248,16 @@ jobs:
                   raise ValueError('GATE_ATOMIC_COMMIT_SHA_MISSING')
               write_api('PATCH','/git/refs/heads/main',
                         {'sha':created['sha'],'force':False})
-              if api('GET','/branches/main')['commit']['sha']!=created['sha']:
-                  raise ValueError('GATE_ATOMIC_BRANCH_READBACK_MISMATCH')
+              # GitHub branch reads can temporarily show the exact pre-PATCH
+              # parent even after an accepted non-force ref update. Only poll
+              # that known parent, never retry the write or accept another SHA.
+              for readback_attempt in range(6):
+                  observed_main=api('GET','/branches/main')['commit']['sha']
+                  if observed_main==created['sha']:
+                      break
+                  if observed_main!=run['head_sha'] or readback_attempt==5:
+                      raise ValueError('GATE_ATOMIC_BRANCH_READBACK_MISMATCH')
+                  time.sleep(2)
               for path,file in files.items():
                   found=api('GET','/contents/'+path+'?ref='+created['sha'])
                   if base64.b64decode(found['content'])!=file.read_bytes():

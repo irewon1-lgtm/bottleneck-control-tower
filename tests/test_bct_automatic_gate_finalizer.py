@@ -67,3 +67,52 @@ def test_attested_candidate_dispatch_is_bounded_serial_ten_pilot():
     assert '"native_parallel_reads":"1"' in step
     assert '"native_batch_reads":"10"' in step
     assert 'steps.attest.outputs.published' in step
+
+
+def _run_post_commit_readback(heads):
+    """Execute the actual workflow readback block, without remote writes."""
+    import textwrap
+    from types import SimpleNamespace
+
+    previous, created = "a" * 40, "b" * 40
+    # Extract exactly the block between the already completed PATCH and the
+    # byte-by-byte verification that must still happen before publishing.
+    body=ATTEST.split("write_api('PATCH','/git/refs/heads/main',",1)[1]
+    block=body.split("\n",2)[2].split("              for path,file in files.items():",1)[0]
+    calls=[]
+    sleeps=[]
+    values=iter(heads)
+
+    def api(method, path):
+        assert (method,path)==("GET","/branches/main")
+        calls.append(path)
+        return {"commit":{"sha":next(values)}}
+
+    scope={"api":api,"created":{"sha":created},"run":{"head_sha":previous},
+           "time":SimpleNamespace(sleep=sleeps.append)}
+    try:
+        exec(compile(textwrap.dedent(block),"<actual workflow readback>","exec"),scope)
+    except ValueError as error:
+        return str(error),calls,sleeps
+    return None,calls,sleeps
+
+
+def test_readback_allows_exact_previous_parent_to_converge_without_rewriting():
+    error,calls,sleeps=_run_post_commit_readback(["a"*40,"a"*40,"b"*40])
+    assert error is None
+    assert len(calls)==3 and len(sleeps)==2
+
+
+def test_readback_stops_on_unexpected_main_sha_or_bounded_staleness():
+    error,calls,sleeps=_run_post_commit_readback(["c"*40])
+    assert error=="GATE_ATOMIC_BRANCH_READBACK_MISMATCH"
+    assert len(calls)==1 and not sleeps
+    error,calls,sleeps=_run_post_commit_readback(["a"*40]*6)
+    assert error=="GATE_ATOMIC_BRANCH_READBACK_MISMATCH"
+    assert len(calls)==6 and len(sleeps)==5
+
+
+def test_readback_exact_new_main_is_immediate():
+    error,calls,sleeps=_run_post_commit_readback(["b"*40])
+    assert error is None
+    assert len(calls)==1 and not sleeps
