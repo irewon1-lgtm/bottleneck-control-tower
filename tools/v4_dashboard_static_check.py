@@ -52,6 +52,10 @@ if manifest.get("source_intake_sha256"):
     assert source["source_run_id"] == manifest["source_intake_run_id"]
     assert source["rss_run_id"] <= manifest["rss_source_run_id"]
     assert source["captured"] + source["held"] == source["seed_attempts"]
+    assert type(source["new_verified_documents"]) is int
+    assert 0 <= source["new_verified_documents"] <= source["captured"] + (source["additional_bodies_acquired"] or 0)
+    if source["additional_bodies_acquired"] is None:
+        assert source["new_verified_documents"] == source["captured"]
     assert source["classification"] == "CAPTURED_SOURCE_DOCUMENTS_NOT_VERIFIED_BOTTLENECKS"
 else:
     assert source_capture.get("status") == "NOT_VERIFIED_OFFLINE"

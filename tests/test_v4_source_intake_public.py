@@ -140,3 +140,34 @@ def test_queued_prior_unattempted_urls_are_not_mislabeled_as_corrupt():
     manifest["sha256"]=hashlib.sha256(raw).hexdigest()
     result=check(index,run,raw,manifest)
     assert result["seed_attempts"]==32 and result["captured"]==13
+
+
+def _recount(seed_captured, verified, additional):
+    index,run,raw,manifest=example()
+    receipt=json.loads(raw)
+    counts={"new_seed_attempts":69,
+            "new_seed_statuses":{"CAPTURED":seed_captured,"PROVENANCE_BLOCKED":69-seed_captured},
+            "new_verified_documents":verified,"additional_bodies_acquired":additional}
+    index.update(counts)
+    receipt["counts"].update(counts,new_URLs=69)
+    raw=json.dumps(receipt,separators=(",",":"),sort_keys=True).encode()+b"\n"
+    manifest.update(bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest())
+    return check(index,run,raw,manifest)
+
+
+def test_verified_documents_can_include_additional_source_captures():
+    result=_recount(32,33,2)
+    assert (result["seed_attempts"],result["captured"],result["held"])==(69,32,37)
+    assert result["new_verified_documents"]==33
+    assert result["additional_bodies_acquired"]==2
+
+
+def test_unique_verified_documents_can_be_fewer_than_seed_outcomes():
+    result=_recount(32,31,0)
+    assert result["captured"]==32 and result["new_verified_documents"]==31
+
+
+@pytest.mark.parametrize("verified,additional", [(35,2),(33,0),(33,None),(None,2)])
+def test_impossible_or_unknown_verified_count_fails_closed(verified,additional):
+    with pytest.raises(ValueError,match="SOURCE_STATUS_CAPTURE_COUNT"):
+        _recount(32,verified,additional)
