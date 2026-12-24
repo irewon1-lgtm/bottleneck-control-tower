@@ -86,6 +86,50 @@ def reconcile_returned(transport, candidates_path, tracking_path, *, payload,
             'preserved_result_sha256': result_hash, 'previous_claim': current}
 
 
+
+# Reviewed incident: GitHub run and job are terminal, but its reader step
+# retains a stale in_progress marker. Do not generalize this exception to
+# other worker owners, jobs, attempts or version sets.
+_STALE_STEP_OWNER = 'quick-worker-60a5b16c16ab4c048b68209e72542e86'
+_STALE_STEP_CLAIMED = '2026-12-24T07:09:16.165278+00:00'
+_STALE_STEP_HOST = {'run_id': 51523118039, 'run_attempt': 1,
+                    'code_sha': '811ba71d7d0cddf626983cf853d6290f9ff7eabc'}
+_STALE_STEP_JOB = 159231380814
+_STALE_STEP_VERSIONS = frozenset('quick-version-' + v for v in (
+    'aea0235fbdacb1b2a13084b269c0396f', '80acf5cac46d5de76765815b814840a8',
+    '0e06d1a8fd2cb1fd9c3f54ee852fa309', 'ca8191d888a8258c801252b523c15a88',
+    '9286db14244daeae6893aad0b71fa866'))
+
+
+def _reviewed_stale_reader_stop(transport, lock, binding, job, step):
+    if (lock.get('owner') != _STALE_STEP_OWNER
+            or lock.get('claimed_at') != _STALE_STEP_CLAIMED
+            or binding != _STALE_STEP_HOST or job.get('id') != _STALE_STEP_JOB
+            or job.get('conclusion') != 'failure'
+            or job.get('started_at') != '2026-12-24T06:04:13Z'
+            or job.get('completed_at') != '2026-12-24T08:05:21Z'
+            or step.get('number') != 11 or step.get('status') != 'in_progress'
+            or step.get('conclusion') is not None or step.get('completed_at') is not None
+            or step.get('started_at') != '2026-12-24T07:03:27Z'):
+        raise ValueError('hosted reader step not independently confirmed stopped')
+    later = [s for s in job['steps'] if s.get('number', 0) > 11]
+    earlier = [s for s in job['steps'] if s.get('number') == 10]
+    if (len(earlier) != 1 or earlier[0].get('name') != 'Publish candidate sidecar only'
+            or earlier[0].get('status') != 'completed' or earlier[0].get('conclusion') != 'success'
+            or earlier[0].get('completed_at') != step['started_at']
+            or {s['number'] for s in later} != {12, 13, 14, 27, 28} or len(later) != 5
+            or any(s.get('status') != 'pending' or s.get('conclusion') is not None
+                   or s.get('started_at') is not None or s.get('completed_at') is not None for s in later)):
+        raise ValueError('reviewed stale reader job sequence changed')
+    # Independently retrieve the exact terminal job, not just the attempt list.
+    direct = transport.requester('GET', '/actions/jobs/' + str(_STALE_STEP_JOB))
+    keys = ('id', 'name', 'run_id', 'run_attempt', 'head_sha', 'status', 'conclusion',
+            'started_at', 'completed_at', 'steps')
+    if not isinstance(direct, dict) or any(direct.get(k) != job.get(k) for k in keys):
+        raise ValueError('terminal job endpoints disagree')
+    return job['completed_at']
+
+
 def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
     """Recover only the global lock after an independently stopped hosted job.
 
@@ -138,9 +182,16 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
         raise ValueError('hosted worker job not independently confirmed stopped')
     steps = [s for s in job.get('steps', [])
              if s.get('name') == 'Read FULL sources with pinned cost-zero CPU reader']
-    if (len(steps) != 1 or steps[0].get('status') != 'completed'
-            or steps[0].get('conclusion') not in ('failure', 'cancelled', 'timed_out')):
+    if len(steps) != 1:
         raise ValueError('hosted reader step not independently confirmed stopped')
+    stale_step = (steps[0].get('status') != 'completed'
+                  or steps[0].get('conclusion') not in ('failure', 'cancelled', 'timed_out'))
+    if stale_step:
+        # This is a conservative upper bound from the terminated hosted job;
+        # it is deliberately NOT recorded as the step's completion time.
+        reader_end = _reviewed_stale_reader_stop(transport, lock, binding, job, steps[0])
+    else:
+        reader_end = steps[0].get('completed_at')
 
     def stamp(value):
         try:
@@ -151,12 +202,13 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
             pass
         raise ValueError('invalid hosted reader timestamp')
 
-    step_start, step_end = (stamp(steps[0][k]) for k in ('started_at', 'completed_at'))
+    step_start, step_end = stamp(steps[0].get('started_at')), stamp(reader_end)
     claimed_at = stamp(lock.get('claimed_at'))
     if not step_start <= claimed_at <= step_end <= stamp(job.get('completed_at')):
         raise ValueError('global claim does not belong to the stopped reader interval')
     versions = {key: value for key, value in runs.items() if value.get('run_id') == owner}
-    if not versions or (pinned and sorted(versions) != sorted(legacy.get('version_ids', []))):
+    if (not versions or (pinned and sorted(versions) != sorted(legacy.get('version_ids', [])))
+            or (stale_step and set(versions) != _STALE_STEP_VERSIONS)):
         raise ValueError('stopped worker exact version records missing or different')
     for key, version in versions.items():
         if (not key.startswith('quick-version-') or version.get('state') != 'SUCCESS'
@@ -165,6 +217,8 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
         review = tracking.get('reviews', {}).get(version.get('review_id'))
         if (not isinstance(review, dict) or review.get('kind') != 'quick'
                 or review.get('worker_provider') != 'local-cpu'
+                or (stale_step and (review.get('read_complete') is not True
+                                    or version.get('estimated_cost_usd') != 0))
                 or any(review.get(k) != version.get(k) for k in
                        ('review_id', 'document_id', 'body_sha256', 'read_start'))):
             raise ValueError('saved exact version review missing or different')
@@ -178,6 +232,9 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
              'host_job_id': job['id'], 'host_job_conclusion': job['conclusion'],
              'host_reader_step': deepcopy(steps[0]), 'saved_versions': sorted(versions),
              'reconciled_at': now, 'batch_completion_claimed': False}
+    if stale_step:
+        event['host_reader_stop_proof'] = 'EXACT_TERMINAL_JOB_STALE_STEP'
+        event['host_job_completed_at'] = reader_end
     patch = _run_patch({'runs': {LOCK_ID: {'state': 'IDLE', 'owner': owner,
                       'released_at': now, 'recovery_id': recovery_id},
                       recovery_id: event}}, tracking)
