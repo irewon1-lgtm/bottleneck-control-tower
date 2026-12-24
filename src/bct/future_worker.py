@@ -115,7 +115,7 @@ def _recent_current_source(item, candidates, now):
 def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
                limit=10, max_input_chars=12000, retry_failed=False,
                input_rate=None, output_rate=None, fetcher=fetch_html, require_pilot_gates=False,
-               review_mode="MANUAL_REVIEW", source_eligible=None, recent_reserve=0, parallel_reads=1, hosting_execution=None):
+               review_mode="MANUAL_REVIEW", source_eligible=None, recent_reserve=0, parallel_reads=1, hosting_execution=None, phase_observer=None):
     if not 1 <= limit <= 50 or not 1 <= max_input_chars <= 12000:
         raise ValueError("invalid worker batch/input limit")
     if type(recent_reserve) is not int or not 0 <= recent_reserve < limit:
@@ -154,6 +154,13 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
     if not claim(transport, tracking_path, run_id, hosting_execution=hosting_execution):
         return {**report, "state": "BUSY", "reason": "WORKER_ALREADY_CLAIMED", "attempted": 0}
     started = perf_counter()
+    def mark(phase):
+        if phase_observer is not None:
+            try:
+                phase_observer(phase, round((perf_counter() - started) * 1000))
+            except Exception:
+                # Failed diagnostic output must never prevent a durable release.
+                pass
     try:
         candidates = transport.read(candidates_path).document
         tracking = _owned(transport, tracking_path, run_id)
@@ -369,10 +376,16 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
             if measured and report["estimated_cost_usd"] is not None else None,
             "basis": "THIS_BATCH_ONLY_NOT_A_BACKLOG_GUARANTEE" if measured else "UNMEASURED",
         } for size in (10, 50, 1278)}
+        mark("final_tracking_start")
         tracking = _owned(transport, tracking_path, run_id)
+        mark("final_tracking_done")
         # Re-read collection to preserve concurrent new candidates in the summary.
+        mark("final_candidates_start")
         current = transport.read(candidates_path).document
+        mark("final_candidates_done")
+        mark("final_summary_compute_start")
         report["after"] = queue_summary(current, tracking)
+        mark("final_summary_compute_done")
         report["source_records_unchanged"] = all(current.get("results", {}).get(key) == value
                                                  for key, value in candidates.get("results", {}).items())
         report["completed_delta"] = report["after"]["completed_documents"] - report["before"]["completed_documents"]
@@ -383,16 +396,22 @@ def run_worker(transport, candidates_path, tracking_path, *, reader, cache_dir,
                             if r.get("review_id", "").startswith("auto-quick-"))
         report["duplicate_auto_reviews"] = sum(n - 1 for n in auto_keys.values() if n > 1)
         report["distinct_events_attempted"] = len({r["event_id"] for r in report["results"]})
+        mark("final_summary_store_start")
         saved_summary = store_patch(transport, candidates_path, owner="collection",
                                    patch={"summary": {"review_queue": report["after"]}},
                                    operation_id="summary-" + run_id, prepared_document=current)
         report["summary_saved"] = saved_summary.status in ("APPLIED", "ALREADY_APPLIED")
+        mark("final_summary_store_done")
+        mark("final_report_store_start")
         _patch(transport, tracking_path, {"runs": {run_id: report}}, "finish-" + run_id, tracking)
+        mark("final_report_store_done")
         return report
     finally:
+        mark("release_start")
         latest = _owned(transport, tracking_path, run_id)
         _patch(transport, tracking_path, {"runs": {LOCK_ID: {"state": "IDLE", "owner": run_id, "released_at": _now()}}},
                "release-" + run_id, latest)
+        mark("release_done")
 
 
 def main(argv=None):

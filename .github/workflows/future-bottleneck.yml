@@ -215,12 +215,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Only these sequential publications share the private runner cache.
+          # The source data never enters public artifacts or later runs.
+          verified_cache=$(mktemp -d "$RUNNER_TEMP/bct-verified-collection.XXXXXXXX")
+          trap 'rm -rf -- "$verified_cache"' EXIT
           publish_collection() {
             local change="$1"
             local pending="$2"
+            local started=$SECONDS
             python -m bct.future_github --path future-candidates.json \
               --change "$change" \
-              --pending "$pending"
+              --pending "$pending" \
+              --verified-cache-dir "$verified_cache"
+            echo "BCT_COLLECTION_PUBLISH_SECONDS=$((SECONDS-started))"
           }
 
           # Publish the normal pass first. If more eligible documents remain,

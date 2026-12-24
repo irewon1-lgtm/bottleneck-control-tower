@@ -292,7 +292,10 @@ def main():
                 reader=reader, cache_dir=cache, limit=batch_reads, max_input_chars=12000, recent_reserve=recent_reserve,
                 source_eligible=ready, retry_failed=retry_confirmed,
                 review_mode='API_REVIEW', input_rate=0, output_rate=0,
-                parallel_reads=parallel_reads, hosting_execution={
+                parallel_reads=parallel_reads,
+                phase_observer=lambda phase, elapsed_ms: print(
+                    'BCT_NATIVE_FINAL_PHASE='+json.dumps({'phase':phase,'elapsed_ms':elapsed_ms}), flush=True),
+                hosting_execution={
                     'run_id': int(os.environ['GITHUB_RUN_ID']),
                     'run_attempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
                     'code_sha': os.environ['GITHUB_SHA']})

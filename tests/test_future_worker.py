@@ -478,3 +478,48 @@ def test_parallel_duplicate_event_body_falls_back_to_serial_reuse(tmp_path):
     assert result['effective_parallel_reads']==1
     assert result['model_calls']==1 and result['results'][1]['reused'] is True
     assert result['duplicate_auto_reviews']==0 and result['after']['completed_documents']==2
+
+
+def test_worker_finalization_observer_locates_failure_without_source_content(tmp_path, monkeypatch):
+    from bct import future_worker
+    paths = sources(tmp_path, 1)
+    marks = []
+    original = future_worker.store_patch
+    def interrupted(*args, **kwargs):
+        if kwargs.get('operation_id', '').startswith('summary-'):
+            raise RuntimeError('simulated summary interruption')
+        return original(*args, **kwargs)
+    monkeypatch.setattr(future_worker, 'store_patch', interrupted)
+    with pytest.raises(RuntimeError, match='simulated summary interruption'):
+        execute(paths, limit=1, phase_observer=lambda phase, elapsed: marks.append((phase, elapsed)))
+    names = [name for name, _ in marks]
+    assert names == ['final_tracking_start', 'final_tracking_done', 'final_candidates_start',
+                     'final_candidates_done', 'final_summary_compute_start', 'final_summary_compute_done',
+                     'final_summary_store_start', 'release_start', 'release_done']
+    assert all(type(ms) is int and ms >= 0 for _,ms in marks)
+    state = json.loads(paths[2].read_text())
+    assert len(state['reviews']) == 1
+    assert future_worker._runs(state)[LOCK_ID]['state'] == 'IDLE'
+
+
+def test_worker_finalization_observer_reports_only_bounded_timing_on_success(tmp_path):
+    marks = []
+    result = execute(sources(tmp_path, 1), limit=1,
+                     phase_observer=lambda name, ms: marks.append((name, ms)))
+    assert result['summary_saved'] is True and result['completed_delta'] == 1
+    assert [name for name, _ in marks] == [
+        'final_tracking_start', 'final_tracking_done', 'final_candidates_start',
+        'final_candidates_done', 'final_summary_compute_start', 'final_summary_compute_done',
+        'final_summary_store_start', 'final_summary_store_done', 'final_report_store_start',
+        'final_report_store_done', 'release_start', 'release_done']
+    assert [ms for _, ms in marks] == sorted(ms for _, ms in marks)
+
+
+def test_worker_finalization_unavailable_telemetry_does_not_block_durable_release(tmp_path):
+    def unavailable(*_):
+        raise OSError('diagnostic output unavailable')
+    paths = sources(tmp_path, 1)
+    result = execute(paths, limit=1, phase_observer=unavailable)
+    assert result['summary_saved'] and result['completed_delta'] == 1
+    from bct.future_worker import _runs
+    assert _runs(json.loads(paths[2].read_text()))[LOCK_ID]['state'] == 'IDLE'
