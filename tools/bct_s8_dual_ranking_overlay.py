@@ -73,7 +73,9 @@ def read_blob(git_sha):
 
 def read_named(commit, name):
     require(name in ("future-candidates.json", "future-candidates.ui.json.gz",
-                     "state.json"), "FILENAME_NOT_APPROVED")
+                     "state.json") or bool(re.fullmatch(
+                         r"future-candidates\.ui\.shards/by-sha256/[a-f0-9]{64}\.part", name)),
+            "FILENAME_NOT_APPROVED")
     value = api_json("repos/" + REPO + "/contents/" + name + "?ref=" + commit)
     blob_sha = value.get("sha")
     require(isinstance(blob_sha, str) and HEX40.fullmatch(blob_sha), "FILE_SHA")
@@ -94,10 +96,34 @@ def acquire_sidecar():
             "SIDECAR_MANIFEST")
     compressed, blob_sha = read_named(commit, "future-candidates.ui.json.gz")
     require(0 < len(compressed) <= MAX_GZIP, "UI_COMPRESSED_BOUNDS")
-    with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as reader:
-        unpacked = reader.read(MAX_JSON + 1)
-    require(0 < len(unpacked) <= MAX_JSON, "UI_DECOMPRESSED_BOUNDS")
-    envelope = json.loads(unpacked)
+    def unpack(archive):
+        with gzip.GzipFile(fileobj=io.BytesIO(archive)) as reader:
+            unpacked = reader.read(MAX_JSON + 1)
+        require(0 < len(unpacked) <= MAX_JSON, "UI_DECOMPRESSED_BOUNDS")
+        return json.loads(unpacked)
+    envelope = unpack(compressed)
+    if envelope.get("format") == "bct-sidecar-display-shards-v1":
+        size = envelope.get("archive_size")
+        parts = envelope.get("parts")
+        require(envelope.get("source_document_sha256") == manifest["document_sha256"]
+                and type(size) is int and 0 < size <= MAX_GZIP
+                and isinstance(parts, list) and 2 <= len(parts) <= 16
+                and HEX64.fullmatch(str(envelope.get("archive_sha256", ""))),
+                "DISPLAY_PART_MANIFEST")
+        restored = bytearray()
+        for part in parts:
+            digest = part.get("sha256") if isinstance(part, dict) else None
+            require(isinstance(digest, str) and HEX64.fullmatch(digest)
+                    and part.get("path") == "future-candidates.ui.shards/by-sha256/" + digest + ".part"
+                    and type(part.get("size")) is int and 0 < part["size"] <= 8 * 1024 * 1024
+                    and len(restored) + part["size"] <= size, "DISPLAY_PART_DESCRIPTOR")
+            data, _ = read_named(commit, part["path"])
+            require(len(data) == part["size"] and sha256(data) == digest, "DISPLAY_PART_HASH")
+            restored.extend(data)
+        require(len(restored) == size and sha256(restored) == envelope["archive_sha256"],
+                "DISPLAY_PART_ARCHIVE_HASH")
+        compressed = bytes(restored)
+        envelope = unpack(compressed)
     require(envelope.get("format") == "bct-sidecar-display-v1"
             and envelope.get("source_document_sha256") == manifest["document_sha256"]
             and isinstance(envelope.get("payload"), str)
