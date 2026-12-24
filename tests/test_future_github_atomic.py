@@ -557,3 +557,32 @@ def test_disk_cache_unavailable_preserves_verified_memory_fallback(monkeypatch):
     assert transport._blob(sha) == remote.blobs[sha]
     assert transport._blob(sha) == remote.blobs[sha]
     assert len([s for m,s in remote.calls if m == 'GET' and s.startswith('/git/blobs/')]) == 1
+
+
+def test_oversized_display_is_chunked_with_one_verified_ref_move(monkeypatch):
+    import gzip
+    from bct.future_ui import display_blob
+    monkeypatch.setattr(storage, 'MAX_REQUEST_BYTES', 6000)
+    monkeypatch.setattr(storage, 'MAX_SHARD_BYTES', 4000)
+    # Fixture is deliberately incompressible across distinct records, yet each
+    # authoritative record fits well within the existing shard limit.
+    document = {'results': {str(i): {'id': str(i), 'title': hashlib.sha512(str(i).encode()).hexdigest()}
+                            for i in range(180)}}
+    archive = display_blob(PATH, document, storage._sha(storage._raw(document)))
+    assert len(json.dumps({'encoding': 'base64', 'content': base64.b64encode(archive).decode()})) > storage.MAX_REQUEST_BYTES
+    remote = GitRemote({})
+    original = remote.request
+    def bounded(method, suffix, payload=None):
+        if payload is not None and len(json.dumps(payload).encode()) > storage.MAX_REQUEST_BYTES:
+            raise ValueError('request exceeds safe connection limit')
+        return original(method, suffix, payload)
+    t = storage.GitHubTransport('owner/repo', 'test', 'test-token', requester=bounded)
+    t.write(PATH, document, t.read(PATH).sha)
+    tree = remote.trees[remote.commits[remote.head]['tree']['sha']]
+    root = json.loads(gzip.decompress(remote.blobs[tree['future-candidates.ui.json.gz']]))
+    assert root['format'] == 'bct-sidecar-display-shards-v1'
+    assembled = b''.join(remote.blobs[tree[p['path']]] for p in root['parts'])
+    assert assembled == archive
+    assert root['archive_sha256'] == hashlib.sha256(archive).hexdigest()
+    assert t.read(PATH).document == document
+    assert sum(m == 'PATCH' for m, _ in remote.calls) == 1

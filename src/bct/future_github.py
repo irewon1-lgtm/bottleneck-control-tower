@@ -1,6 +1,7 @@
 """Preserving sidecars: immutable blobs and one fast-forward publication."""
 import argparse
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -21,6 +22,8 @@ from .future_ui import display_blob
 # Keep a margin for the envelope and never split an individual data item.
 MAX_REQUEST_BYTES = 15 * 1024 * 1024
 MAX_SHARD_BYTES = 10 * 1024 * 1024
+MAX_DISPLAY_ARCHIVE_BYTES = 32 * 1024 * 1024
+MAX_DISPLAY_PART_BYTES = 8 * 1024 * 1024
 # Large immutable objects must survive a complete generation read without
 # consuming the runner's memory. Never persist this private per-process cache
 # in a recovery or publication artifact.
@@ -523,8 +526,33 @@ class GitHubTransport(LegacyGitHubTransport):
         entries.append({'path': path, 'mode': '100644', 'type': 'blob', 'sha': root_sha})
         # Publish the display projection in the same tree/ref as its source.
         # It omits archival repetition without mutating any authoritative data.
-        display=display_blob(path,document,_sha(_raw(document)))
-        display_sha=self._create_verified_blob(display)
+        source_digest = _sha(_raw(document))
+        display = display_blob(path, document, source_digest)
+        # Keep the exact gzip archive and every displayed field. When its
+        # single base64 request would exceed the existing connection bound,
+        # stage bounded content-addressed slices and a small gzip manifest.
+        # The manifest and all slices share the same verified atomic commit.
+        if len(display) > MAX_DISPLAY_ARCHIVE_BYTES:
+            raise ValueError('display archive exceeds reader limit')
+        if len(json.dumps({'encoding': 'base64', 'content': base64.b64encode(display).decode()}).encode()) > MAX_REQUEST_BYTES:
+            limit = min(MAX_DISPLAY_PART_BYTES, (MAX_REQUEST_BYTES - 1024) * 3 // 4)
+            if limit <= 0:
+                raise ValueError('display part budget unavailable')
+            display_parts = []
+            staged_paths = set()
+            for offset in range(0, len(display), limit):
+                data = display[offset:offset + limit]
+                digest = _sha(data)
+                name = f'{path[:-5]}.ui.shards/by-sha256/{digest}.part'
+                sha = self._create_verified_blob(data)
+                if name not in staged_paths:
+                    entries.append({'path':name, 'mode':'100644', 'type':'blob', 'sha':sha})
+                    staged_paths.add(name)
+                display_parts.append({'path':name, 'sha256':digest, 'size':len(data)})
+            display = gzip.compress(_raw({'format':'bct-sidecar-display-shards-v1',
+                     'source_document_sha256':source_digest, 'archive_sha256':_sha(display),
+                     'archive_size':len(display), 'parts':display_parts}), mtime=0)
+        display_sha = self._create_verified_blob(display)
         display_path=path[:-5]+'.ui.json.gz'
         entries.append({'path':display_path,'mode':'100644','type':'blob','sha':display_sha})
         return entries,root_sha,display_sha

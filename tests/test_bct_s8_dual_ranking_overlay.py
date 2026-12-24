@@ -212,3 +212,30 @@ class DualRankingTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+def test_sharded_display_archive_restores_and_rejects_corrupt_part(monkeypatch):
+    import gzip
+    payload = json.dumps(analyzed(), separators=(",", ":"))
+    source_hash = "d" * 64
+    envelope = {"format": "bct-sidecar-display-v1", "source_document_sha256": source_hash,
+                "payload": payload, "payload_sha256": rankings.sha256(payload.encode())}
+    archive = gzip.compress(json.dumps(envelope).encode())
+    blocks = [archive[:100], archive[100:]]
+    parts = [{"path": "future-candidates.ui.shards/by-sha256/" + rankings.sha256(b) + ".part",
+              "sha256": rankings.sha256(b), "size": len(b)} for b in blocks]
+    manifest = {"format": "bct-sidecar-display-shards-v1", "source_document_sha256": source_hash,
+                "archive_sha256": rankings.sha256(archive), "archive_size": len(archive), "parts": parts}
+    root = gzip.compress(json.dumps(manifest).encode())
+    data = {"future-candidates.json": json.dumps({"format": "bct-sharded-sidecar-v1",
+             "document_sha256": source_hash, "item_counts": {"results": 3, "hypotheses": 3}}).encode(),
+            "future-candidates.ui.json.gz": root, **{p["path"]: b for p,b in zip(parts,blocks)}}
+    monkeypatch.setattr(rankings,"branch_sha",lambda *_: "c"*40)
+    monkeypatch.setattr(rankings,"read_named",lambda _, name: (data[name],rankings.git_sha1(data[name])))
+    result, proof = rankings.acquire_sidecar()
+    assert result == analyzed()
+    assert proof["sidecar_ui_sha256"] == rankings.sha256(archive)
+    data[parts[1]["path"]] = b"x" * len(blocks[1])
+    import pytest
+    with pytest.raises(ValueError,match="DISPLAY_PART"):
+        rankings.acquire_sidecar()

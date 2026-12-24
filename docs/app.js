@@ -428,7 +428,31 @@
     if (response.status === 404) return readStoredJSON(base, name, options);
     if (!response.ok) throw new Error("Display record unavailable");
     const raw = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).text();
-    const envelope = JSON.parse(raw);
+    let envelope = JSON.parse(raw);
+    if (envelope.format === "bct-sidecar-display-shards-v1") {
+      const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("");
+      const manifest = envelope, size = manifest.archive_size;
+      if (!["future-candidates.json", "future-tracking.json"].includes(name)
+          || !Number.isInteger(size) || size <= 0 || size > 32 * 1024 * 1024
+          || !Array.isArray(manifest.parts) || manifest.parts.length < 2 || manifest.parts.length > 16
+          || !/^[a-f0-9]{64}$/.test(manifest.archive_sha256)) throw new Error("Invalid display part manifest");
+      const archive = new Uint8Array(size);
+      let offset = 0;
+      for (const part of manifest.parts) {
+        if (!part || !/^[a-f0-9]{64}$/.test(part.sha256)
+            || part.path !== name.replace(/\.json$/, "") + ".ui.shards/by-sha256/" + part.sha256 + ".part"
+            || !Number.isInteger(part.size) || part.size <= 0 || part.size > 8 * 1024 * 1024
+            || offset + part.size > size) throw new Error("Invalid display part descriptor");
+        const response = await fetch(base + part.path, options);
+        if (!response.ok) throw new Error("Display part unavailable");
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length !== part.size || await sha(bytes) !== part.sha256) throw new Error("Display part hash mismatch");
+        archive.set(bytes, offset); offset += bytes.length;
+      }
+      if (offset !== size || await sha(archive) !== manifest.archive_sha256) throw new Error("Display archive hash mismatch");
+      envelope = JSON.parse(await new Response(new Response(archive).body.pipeThrough(new DecompressionStream("gzip"))).text());
+      if (manifest.source_document_sha256 !== envelope.source_document_sha256) throw new Error("Display generation is stale");
+    }
     if (envelope.format !== "bct-sidecar-display-v1" || typeof envelope.payload !== "string") throw new Error("Invalid display record");
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(envelope.payload))), b => b.toString(16).padStart(2, "0")).join("");
     if (hash !== envelope.payload_sha256) throw new Error("Display payload hash mismatch");
