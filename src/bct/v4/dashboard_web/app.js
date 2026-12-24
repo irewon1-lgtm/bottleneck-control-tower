@@ -522,12 +522,12 @@
     const cells=el("div",null,"bct-source-grid");
     for(const [label,note,amt] of [
       ["원문 확보 시도",mode,item.seed_attempts],
-      ["원문·출처 검증 통과","새 원문 자료, 병목 확정 아님",item.captured],
+      ["시드 원문 확보","RSS 시드 확보 결과, 병목 확정 아님",item.captured],
       ["검증 보류·접근 실패","검증 미통과",item.held],
       ["독립 1차 근거 확보","별도 검증 완료 문서",item.valid_additional_primary_documents]
     ])cells.append(add(el("div",null,"bct-source-cell"),
       el("span",label),el("strong",number(amt)+"건"),el("small",note)));
-    area.append(cells);
+    area.append(cells,el("p","신규 검증 문서 "+number(item.new_verified_documents)+"건 · 추적 검색 확보 포함, 병목 확정 아님","bct-source-note"));
     const statusLabels={
       CAPTURED:"원문 확보",PROVENANCE_BLOCKED:"원출처 확인 보류",
       TIMEOUT:"접속 시간 초과",HTTP_403:"접근 거부(403)",
@@ -849,10 +849,10 @@
         CONNECT_BLOCKED:"연결 차단"};
       p.append(add(el("div",null,"stats-grid"),
         stat("이번 원문 확보 시도",newest.seed_attempts,"RSS 수집 기사 중 새로 처리한 건수","▤"),
-        stat("원문·출처 확인",newest.captured,"원문 확보 · 병목 근거 확정 아님","✓"),
+        stat("시드 원문 확보",newest.captured,"RSS 시드 확보 · 병목 근거 확정 아님","✓"),
         stat("원문 미확보·보류",newest.held,"원출처 확인 또는 네트워크 장애","!"),
         stat("추가 독립 1차 자료",newest.valid_additional_primary_documents,"검증된 반대편 근거 문서 수","◷")));
-      p.append(el("p","저장 "+date(newest.completed_at)+" · "+(newest.source_event==="workflow_dispatch"?"요청 실행":"자동 연동")+" · "+
+      p.append(el("p","신규 검증 문서 "+number(newest.new_verified_documents)+"건 · 추적 검색 확보 포함, 병목 확정 아님","section-note"),el("p","저장 "+date(newest.completed_at)+" · "+(newest.source_event==="workflow_dispatch"?"요청 실행":"자동 연동")+" · "+
         (newest.matches_current_rss?"현재 최신 RSS 수집과 일치":"이후 RSS 수집이 더 존재함"),"section-note"),
         el("p",Object.entries(newest.statuses||{}).map(([k,n])=>(statusNames[k]||k)+" "+number(n)+"건").join(" · "),"section-note"),
         el("p","기존 자동 원문 확보 기록 "+date(c?.completed_at)+"과 별개입니다. 최신 원문을 기존 산업 순위의 증거 수에 자동 추가하지 않습니다.","section-note"));

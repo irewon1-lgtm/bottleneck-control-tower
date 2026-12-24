@@ -69,7 +69,14 @@ def verify_receipt(index, run, snapshot_raw, artifact_manifest, *, data_commit, 
     if sum(statuses.values()) != counts["new_seed_attempts"]:
         raise ValueError("SOURCE_STATUS_OUTCOME_SUM")
     captured = statuses.get("CAPTURED", 0)
-    if captured != counts["new_verified_documents"]:
+    # CAPTURED counts seed outcomes, whereas verified documents are distinct
+    # new retained sources (including additional search captures). Previously
+    # captured IDs and quarantined bodies may decrease the verified total.
+    verified = counts["new_verified_documents"]
+    additional = counts["additional_bodies_acquired"]
+    if (type(verified) is not int
+            or (additional is None and verified != captured)
+            or (additional is not None and verified > captured + additional)):
         raise ValueError("SOURCE_STATUS_CAPTURE_COUNT")
     processed = counts["new_seed_attempts"]
     held = processed - captured
@@ -91,6 +98,7 @@ def verify_receipt(index, run, snapshot_raw, artifact_manifest, *, data_commit, 
         "source_holds": receipt["unverified_source_holds"],
         "seed_attempts": processed,
         "captured": captured,
+        "new_verified_documents": verified,
         "held": held,
         "statuses": statuses,
         "additional_bodies_acquired": counts["additional_bodies_acquired"],
