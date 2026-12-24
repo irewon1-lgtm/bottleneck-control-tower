@@ -101,16 +101,235 @@ _STALE_STEP_VERSIONS = frozenset('quick-version-' + v for v in (
     '9286db14244daeae6893aad0b71fa866'))
 
 
+# Independently verified second incident: ten saved version records, of
+# which two are explicitly incomplete. This is a mutex recovery, not
+# approval or completion of those source versions.
+_PARTIAL_STALE_INCIDENT = {'owner': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+ 'claimed_at': '2026-12-24T15:20:41.431575+00:00',
+ 'host': {'run_id': 51601210939, 'run_attempt': 1, 'code_sha': 'e5551802df50556c261dfb26148f51a86548ace9'},
+ 'job': 159490387224,
+ 'job_started': '2026-12-24T14:08:01Z',
+ 'job_completed': '2026-12-24T16:32:10Z',
+ 'reader_started': '2026-12-24T15:14:21Z',
+ 'versions': {'quick-version-417d5710f4bd224cecf9cd99c013b92d': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '7f30c869-a8c7-472a-9bc6-09e30d9f2be9',
+                                                                         'body_sha256': '4925742272772bb16095f48a9a6357b88d3df68c20d1729dd08c8f75b257da33',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:21:39.783933+00:00',
+                                                                         'id': 'quick-version-417d5710f4bd224cecf9cd99c013b92d',
+                                                                         'disposition': 'DATA_INSUFFICIENT',
+                                                                         'review_id': 'auto-quick-9f71e68ba2e408a6c7c842b5201785a3',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:23:34.125492+00:00'},
+                                                                 'review': {'disposition': 'DATA_INSUFFICIENT',
+                                                                            'read_end': 4943,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-9f71e68ba2e408a6c7c842b5201785a3',
+                                                                            'document_id': '7f30c869-a8c7-472a-9bc6-09e30d9f2be9',
+                                                                            'body_sha256': '4925742272772bb16095f48a9a6357b88d3df68c20d1729dd08c8f75b257da33',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': True}},
+              'quick-version-72b7ad788f2d2bd7acf26cfcc4591cab': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '803183fa-25de-4dd3-a5cd-f4e6aafabc8b',
+                                                                         'body_sha256': 'b4b070807ef8342b9260d0a7e2d822fa9ceb0d09ee51222d47fd7ce2aebd2358',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:23:48.525637+00:00',
+                                                                         'id': 'quick-version-72b7ad788f2d2bd7acf26cfcc4591cab',
+                                                                         'disposition': 'CHANGE',
+                                                                         'review_id': 'auto-quick-a4cfb75e9d33e3a9ae0fe528bd8388f5',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:25:42.038757+00:00'},
+                                                                 'review': {'disposition': 'CHANGE',
+                                                                            'read_end': 5847,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-a4cfb75e9d33e3a9ae0fe528bd8388f5',
+                                                                            'document_id': '803183fa-25de-4dd3-a5cd-f4e6aafabc8b',
+                                                                            'body_sha256': 'b4b070807ef8342b9260d0a7e2d822fa9ceb0d09ee51222d47fd7ce2aebd2358',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': True}},
+              'quick-version-f21152bb2d35fef6f920087b18ff0337': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '860c2f6b-b7d7-483c-81d3-d46305df2a65',
+                                                                         'body_sha256': '6f9ea082a04ce9dafb3e69d8e8f63bcff0b8396e19481f75caf796db48fff7e1',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:25:57.228258+00:00',
+                                                                         'id': 'quick-version-f21152bb2d35fef6f920087b18ff0337',
+                                                                         'disposition': 'CHANGE',
+                                                                         'review_id': 'auto-quick-c85f0120e1154c27a69cd2363de558b2',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:27:43.493379+00:00'},
+                                                                 'review': {'disposition': 'CHANGE',
+                                                                            'read_end': 3840,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-c85f0120e1154c27a69cd2363de558b2',
+                                                                            'document_id': '860c2f6b-b7d7-483c-81d3-d46305df2a65',
+                                                                            'body_sha256': '6f9ea082a04ce9dafb3e69d8e8f63bcff0b8396e19481f75caf796db48fff7e1',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': True}},
+              'quick-version-337f4e50e2e9e3f6bb22e7228eb5e7bb': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '86db863c-cdbe-43f1-b242-4b790728d35a',
+                                                                         'body_sha256': 'f95474dd65321cf0938f9f6c8387946fba1d39dc5b89daf539c961d9dfa9383c',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:27:58.622040+00:00',
+                                                                         'id': 'quick-version-337f4e50e2e9e3f6bb22e7228eb5e7bb',
+                                                                         'disposition': 'DATA_INSUFFICIENT',
+                                                                         'review_id': 'auto-quick-8ab9705e1c9ff018fc8f834a527192fa',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:29:27.986285+00:00'},
+                                                                 'review': {'disposition': 'DATA_INSUFFICIENT',
+                                                                            'read_end': 3270,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-8ab9705e1c9ff018fc8f834a527192fa',
+                                                                            'document_id': '86db863c-cdbe-43f1-b242-4b790728d35a',
+                                                                            'body_sha256': 'f95474dd65321cf0938f9f6c8387946fba1d39dc5b89daf539c961d9dfa9383c',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': True}},
+              'quick-version-75ccee9e66b035b9014401556b9c1ef0': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '891a47ab-1d07-40e7-82ee-7397eac55ac5',
+                                                                         'body_sha256': 'f3ddcf7eaaaf4912249760ebc425b01c530c38c1f9696e0c7578e5801333753e',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:29:45.062801+00:00',
+                                                                         'id': 'quick-version-75ccee9e66b035b9014401556b9c1ef0',
+                                                                         'disposition': 'CHANGE',
+                                                                         'review_id': 'auto-quick-69151e432d52b88d3ec59d3abf894b56',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:31:48.394229+00:00'},
+                                                                 'review': {'disposition': 'CHANGE',
+                                                                            'read_end': 5594,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-69151e432d52b88d3ec59d3abf894b56',
+                                                                            'document_id': '891a47ab-1d07-40e7-82ee-7397eac55ac5',
+                                                                            'body_sha256': 'f3ddcf7eaaaf4912249760ebc425b01c530c38c1f9696e0c7578e5801333753e',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': True}},
+              'quick-version-f28a0b37f3858726bbb8e0d2466e492c': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '8cf3c238-449a-4058-b2c2-a5fe49427f4e',
+                                                                         'body_sha256': 'f902429d9f9cb57857d64634f070d554a5b47906f4570e1c91e05ac2135d8b7f',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:32:01.492583+00:00',
+                                                                         'id': 'quick-version-f28a0b37f3858726bbb8e0d2466e492c',
+                                                                         'disposition': 'CHANGE',
+                                                                         'review_id': 'auto-quick-27dd245b2a8d84f4fa30d9d147b68a38',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:34:16.246550+00:00'},
+                                                                 'review': {'disposition': 'CHANGE',
+                                                                            'read_end': 6760,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-27dd245b2a8d84f4fa30d9d147b68a38',
+                                                                            'document_id': '8cf3c238-449a-4058-b2c2-a5fe49427f4e',
+                                                                            'body_sha256': 'f902429d9f9cb57857d64634f070d554a5b47906f4570e1c91e05ac2135d8b7f',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': True}},
+              'quick-version-021170aaf8763fda0927204b28e166ac': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '17a6c9ca-76e5-4b81-8839-96fb6f0cb314',
+                                                                         'body_sha256': '5b0f6e73249ae1be38b9fbc80007e39719fd8312c234d35852174bddc9c78092',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:34:32.587979+00:00',
+                                                                         'id': 'quick-version-021170aaf8763fda0927204b28e166ac',
+                                                                         'disposition': 'INCOMPLETE',
+                                                                         'review_id': 'auto-quick-2b53bcb792335f95ae06dfc9240175fa',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:36:44.253184+00:00'},
+                                                                 'review': {'disposition': 'INCOMPLETE',
+                                                                            'read_end': 5580,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-2b53bcb792335f95ae06dfc9240175fa',
+                                                                            'document_id': '17a6c9ca-76e5-4b81-8839-96fb6f0cb314',
+                                                                            'body_sha256': '5b0f6e73249ae1be38b9fbc80007e39719fd8312c234d35852174bddc9c78092',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': False}},
+              'quick-version-32e1b6fe03a01197d2101597850f12c6': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '33685c53-5b40-41c5-91e5-16781aab57a2',
+                                                                         'body_sha256': '9c71680abd9af7041f732e6392a706029de0cb4eaab3f3e8308cc6521fd1bc78',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:36:57.530307+00:00',
+                                                                         'id': 'quick-version-32e1b6fe03a01197d2101597850f12c6',
+                                                                         'disposition': 'DATA_INSUFFICIENT',
+                                                                         'review_id': 'auto-quick-e3df3b340d79be9753e9544d310494a5',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:39:31.772159+00:00'},
+                                                                 'review': {'disposition': 'DATA_INSUFFICIENT',
+                                                                            'read_end': 8893,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-e3df3b340d79be9753e9544d310494a5',
+                                                                            'document_id': '33685c53-5b40-41c5-91e5-16781aab57a2',
+                                                                            'body_sha256': '9c71680abd9af7041f732e6392a706029de0cb4eaab3f3e8308cc6521fd1bc78',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': True}},
+              'quick-version-4efe02384ce612d3600cf6205132a794': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '64f045ff-dc52-4a17-97a1-d786d4f34bbc',
+                                                                         'body_sha256': '1ab20b828d91ab7a527826e41fc613562bbc5e92740b6c6be232f05c394c487d',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:39:45.283644+00:00',
+                                                                         'id': 'quick-version-4efe02384ce612d3600cf6205132a794',
+                                                                         'disposition': 'CHANGE',
+                                                                         'review_id': 'auto-quick-21e719de51685969e11b18c171d9c916',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:42:00.524823+00:00'},
+                                                                 'review': {'disposition': 'CHANGE',
+                                                                            'read_end': 6058,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-21e719de51685969e11b18c171d9c916',
+                                                                            'document_id': '64f045ff-dc52-4a17-97a1-d786d4f34bbc',
+                                                                            'body_sha256': '1ab20b828d91ab7a527826e41fc613562bbc5e92740b6c6be232f05c394c487d',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': True}},
+              'quick-version-f0804c2b1e1b227f0f26914ad4e2fb99': {'run': {'state': 'SUCCESS',
+                                                                         'run_id': 'quick-worker-3b275d7479a545a09a4e7b217863eb50',
+                                                                         'document_id': '71e669b3-048f-4cb7-9c68-51b87e50ed87',
+                                                                         'body_sha256': '16be81ca1dbb98f3ec7e6f2a7bf88cb4404cabc031997d6089734911f1918004',
+                                                                         'read_start': 0,
+                                                                         'claimed_at': '2026-12-24T15:42:13.881407+00:00',
+                                                                         'id': 'quick-version-f0804c2b1e1b227f0f26914ad4e2fb99',
+                                                                         'disposition': 'INCOMPLETE',
+                                                                         'review_id': 'auto-quick-39ce1284548551382c21d17ba0032deb',
+                                                                         'estimated_cost_usd': 0.0,
+                                                                         'finished_at': '2026-12-24T15:43:59.202526+00:00'},
+                                                                 'review': {'disposition': 'INCOMPLETE',
+                                                                            'read_end': 378,
+                                                                            'worker_provider': 'local-cpu',
+                                                                            'review_id': 'auto-quick-39ce1284548551382c21d17ba0032deb',
+                                                                            'document_id': '71e669b3-048f-4cb7-9c68-51b87e50ed87',
+                                                                            'body_sha256': '16be81ca1dbb98f3ec7e6f2a7bf88cb4404cabc031997d6089734911f1918004',
+                                                                            'kind': 'quick',
+                                                                            'read_start': 0,
+                                                                            'read_complete': False}}}}
+
 def _reviewed_stale_reader_stop(transport, lock, binding, job, step):
-    if (lock.get('owner') != _STALE_STEP_OWNER
-            or lock.get('claimed_at') != _STALE_STEP_CLAIMED
-            or binding != _STALE_STEP_HOST or job.get('id') != _STALE_STEP_JOB
+    second = lock.get('owner') == _PARTIAL_STALE_INCIDENT['owner']
+    incident = _PARTIAL_STALE_INCIDENT if second else {
+        'owner': _STALE_STEP_OWNER, 'claimed_at': _STALE_STEP_CLAIMED,
+        'host': _STALE_STEP_HOST, 'job': _STALE_STEP_JOB,
+        'job_started': '2026-12-24T06:04:13Z',
+        'job_completed': '2026-12-24T08:05:21Z',
+        'reader_started': '2026-12-24T07:03:27Z',
+    }
+    if (lock.get('owner') != incident['owner']
+            or lock.get('claimed_at') != incident['claimed_at']
+            or binding != incident['host'] or job.get('id') != incident['job']
             or job.get('conclusion') != 'failure'
-            or job.get('started_at') != '2026-12-24T06:04:13Z'
-            or job.get('completed_at') != '2026-12-24T08:05:21Z'
+            or job.get('started_at') != incident['job_started']
+            or job.get('completed_at') != incident['job_completed']
             or step.get('number') != 11 or step.get('status') != 'in_progress'
             or step.get('conclusion') is not None or step.get('completed_at') is not None
-            or step.get('started_at') != '2026-12-24T07:03:27Z'):
+            or step.get('started_at') != incident['reader_started']):
         raise ValueError('hosted reader step not independently confirmed stopped')
     later = [s for s in job['steps'] if s.get('number', 0) > 11]
     earlier = [s for s in job['steps'] if s.get('number') == 10]
@@ -122,12 +341,12 @@ def _reviewed_stale_reader_stop(transport, lock, binding, job, step):
                    or s.get('started_at') is not None or s.get('completed_at') is not None for s in later)):
         raise ValueError('reviewed stale reader job sequence changed')
     # Independently retrieve the exact terminal job, not just the attempt list.
-    direct = transport.requester('GET', '/actions/jobs/' + str(_STALE_STEP_JOB))
+    direct = transport.requester('GET', '/actions/jobs/' + str(incident['job']))
     keys = ('id', 'name', 'run_id', 'run_attempt', 'head_sha', 'status', 'conclusion',
             'started_at', 'completed_at', 'steps')
     if not isinstance(direct, dict) or any(direct.get(k) != job.get(k) for k in keys):
         raise ValueError('terminal job endpoints disagree')
-    return job['completed_at']
+    return job['completed_at'], incident['versions'] if second else None
 
 
 def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
@@ -186,10 +405,11 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
         raise ValueError('hosted reader step not independently confirmed stopped')
     stale_step = (steps[0].get('status') != 'completed'
                   or steps[0].get('conclusion') not in ('failure', 'cancelled', 'timed_out'))
+    partial_incident_versions = None
     if stale_step:
         # This is a conservative upper bound from the terminated hosted job;
         # it is deliberately NOT recorded as the step's completion time.
-        reader_end = _reviewed_stale_reader_stop(transport, lock, binding, job, steps[0])
+        reader_end, partial_incident_versions = _reviewed_stale_reader_stop(transport, lock, binding, job, steps[0])
     else:
         reader_end = steps[0].get('completed_at')
 
@@ -208,7 +428,7 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
         raise ValueError('global claim does not belong to the stopped reader interval')
     versions = {key: value for key, value in runs.items() if value.get('run_id') == owner}
     if (not versions or (pinned and sorted(versions) != sorted(legacy.get('version_ids', [])))
-            or (stale_step and set(versions) != _STALE_STEP_VERSIONS)):
+            or (stale_step and set(versions) != (set(partial_incident_versions) if partial_incident_versions is not None else _STALE_STEP_VERSIONS))):
         raise ValueError('stopped worker exact version records missing or different')
     for key, version in versions.items():
         if (not key.startswith('quick-version-') or version.get('state') != 'SUCCESS'
@@ -217,11 +437,17 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
         review = tracking.get('reviews', {}).get(version.get('review_id'))
         if (not isinstance(review, dict) or review.get('kind') != 'quick'
                 or review.get('worker_provider') != 'local-cpu'
-                or (stale_step and (review.get('read_complete') is not True
-                                    or version.get('estimated_cost_usd') != 0))
+                or (stale_step and version.get('estimated_cost_usd') != 0)
+                or (stale_step and partial_incident_versions is None and review.get('read_complete') is not True)
                 or any(review.get(k) != version.get(k) for k in
                        ('review_id', 'document_id', 'body_sha256', 'read_start'))):
             raise ValueError('saved exact version review missing or different')
+        if partial_incident_versions is not None:
+            expected = partial_incident_versions[key]
+            if (any(version.get(k) != v for k, v in expected['run'].items())
+                    or review.get('read_complete') is not expected['review']['read_complete']
+                    or any(review.get(k) != v for k, v in expected['review'].items())):
+                raise ValueError('reviewed partial incident evidence changed')
     # No inference of a completed batch: only release the orphaned mutex.
     # A single CAS of the entire current tracking document makes any concurrent
     # state change a hard conflict; never rebase a proof of an older lock.
