@@ -105,6 +105,10 @@ def _access_status(tracking, item, reader_version):
     records = [r for r in tracking.get("reviews", {}).values() if isinstance(r, dict)
                and r.get("kind") == "access" and r.get("document_id") == item["document_id"]
                and r.get("body_sha256") == item["body_sha256"] and r.get("reader_version") == reader_version]
+    return _access_status_from_records(item, records)
+
+
+def _access_status_from_records(item, records):
     if records:
         return max(records, key=lambda r: (r.get("reviewed_at", ""), r.get("review_id", ""))).get("access_status")
     # Only an explicit acquisition/reaccess outcome is used here; a different
@@ -118,8 +122,14 @@ def document_complete(tracking, item, reader_version=READER_VERSION):
     if not item.get("body_sha256") or not isinstance(chars, int) or chars <= 0:
         return False
     reviews = _matching_reviews(tracking, item, reader_version)
-    return (_coverage(reviews, chars) == chars
-            and any(r.get("disposition") in FINAL_DISPOSITIONS and r.get("read_end") == chars for r in reviews))
+    return _complete_from_reviews(item, reviews, _coverage(reviews, chars))
+
+
+def _complete_from_reviews(item, reviews, covered):
+    chars = item.get("body_chars", 0)
+    return bool(item.get("body_sha256") and isinstance(chars, int) and chars > 0
+                and covered == chars
+                and any(r.get("disposition") in FINAL_DISPOSITIONS and r.get("read_end") == chars for r in reviews))
 
 
 def _wait_hours(item, now):
@@ -148,24 +158,43 @@ def failure_index(tracking):
 def queue_items(candidates, tracking, *, now=None, reader_version=READER_VERSION):
     clock = _now(now)
     quick, material, completed = [], [], []
+    # Snapshot-local exact-version indexes. Never carry these across a CAS or
+    # share them with another reader; a subsequent call sees all saved changes.
+    semantic_by_version: dict[tuple, list] = {}
+    access_by_version: dict[tuple, list] = {}
+    for review in tracking.get("reviews", {}).values():
+        if not isinstance(review, dict) or review.get("reader_version") != reader_version:
+            continue
+        key = (review.get("document_id"), review.get("body_sha256"))
+        if any(value is not None and not isinstance(value, str) for value in key):
+            continue  # Cannot match a canonical document ID/body key.
+        kind = review.get("kind")
+        if kind in ("quick", "deep"):
+            semantic_by_version.setdefault(key, []).append(review)
+        elif kind == "access":
+            access_by_version.setdefault(key, []).append(review)
     for raw in _records(candidates):
         eligible = bool(raw.get("candidate") or raw.get("tracked_matches") or raw["body_status"] in ("PARTIAL", "UNAVAILABLE"))
         if not eligible:
             continue
+        key = (raw["document_id"], raw["body_sha256"])
+        reviews = semantic_by_version.get(key, [])
+        chars = raw.get("body_chars", 0)
+        covered = _coverage(reviews, chars if isinstance(chars, int) and chars >= 0 else 0)
         item = {**raw, "reader_version": reader_version, "wait_hours": _wait_hours(raw, clock),
-                "resume_at": reading_position(tracking, raw, reader_version)}
-        item["access_status"] = _access_status(tracking, item, reader_version)
+                "resume_at": covered}
+        item["access_status"] = _access_status_from_records(item, access_by_version.get(key, []))
         blocked = item["access_status"] in ("BLOCKED", "SOURCE_CHANGED")
         if raw["body_status"] in ("PARTIAL", "UNAVAILABLE") or blocked:
             material.append(item)
-        if document_complete(tracking, item, reader_version):
+        if _complete_from_reviews(item, reviews, covered):
             completed.append(item)
         elif not blocked and item.get("body_sha256") and isinstance(item.get("body_chars"), int) and item["body_chars"] > 0:
             quick.append(item)
     quick.sort(key=lambda x: (x.get("queue_entered_at") or "", x["document_id"], x["body_sha256"]))
     deep, data_wait = [], []
     for item in completed:
-        reviews = _matching_reviews(tracking, item, reader_version)
+        reviews = semantic_by_version.get((item["document_id"], item["body_sha256"]), [])
         semantic = [r for r in reviews if r.get("disposition") in FINAL_DISPOSITIONS]
         latest = max(semantic, key=_review_order)
         deep_reviews = [r for r in reviews if r.get("kind") == "deep"]
@@ -194,12 +223,10 @@ def queue_items(candidates, tracking, *, now=None, reader_version=READER_VERSION
         for item in queues[lane]:
             key = (item["document_id"], item.get("body_sha256") or item.get("source_version"))
             failure = failures.get(key)
-            recovered = any(r.get("kind") == "access" and r.get("access_status") == "AVAILABLE"
-                            and r.get("reader_version") == reader_version
-                            and r.get("document_id") == item["document_id"]
-                            and r.get("body_sha256") == item.get("body_sha256")
-                            and r.get("reviewed_at", "") > (failure or {}).get("finished_at", "")
-                            for r in tracking.get("reviews", {}).values())
+            recovered = failure is not None and any(
+                r.get("access_status") == "AVAILABLE"
+                and r.get("reviewed_at", "") > failure.get("finished_at", "")
+                for r in access_by_version.get((item["document_id"], item.get("body_sha256")), []))
             if (not failure or lane not in failure.get("lanes", []) or recovered
                     or failure.get("source_version") != item.get("source_version")
                     or failure.get("reader_version") != reader_version):

@@ -531,3 +531,36 @@ def test_phase4_same_instant_deep_data_wait_supersedes_quick_even_with_smaller_r
     summary = queue_summary(candidates, tracking)
     assert summary["completed_documents"] == 1
     assert summary["candidate_data_wait"] == 1 and summary["deep_pending"] == 0
+
+
+def test_queue_uses_one_review_traversal_and_preserves_version_specific_decisions():
+    class CountingReviews(dict):
+        scans = 0
+        def values(self):
+            self.scans += 1
+            return super().values()
+
+    c = documents(6)
+    for k in ('d2','d3','d4'):
+        c['results'][k]['source_version'] = 'v1'
+    c['results']['d5']['body_status'] = 'PARTIAL'
+    reviews = CountingReviews({
+        'complete': saved_review(),
+        'resume': saved_review(doc='d1', body='hash1', end=25, disposition='INCOMPLETE'),
+        'stale': saved_review(doc='d1', body='hash1', reader='old'),
+        'old-access': {'kind':'access','document_id':'d2','body_sha256':'hash2','reader_version':READER_VERSION,
+                       'reviewed_at':'2026-10-02', 'access_status':'AVAILABLE'},
+        'new-access': {'kind':'access','document_id':'d3','body_sha256':'hash3','reader_version':READER_VERSION,
+                       'reviewed_at':'2026-10-04', 'access_status':'AVAILABLE'},
+        'wrong-hash': {'kind':'access','document_id':'d4','body_sha256':'another','reader_version':READER_VERSION,
+                       'reviewed_at':'2026-10-04', 'access_status':'AVAILABLE'},
+        'material': {'kind':'access','document_id':'d5','body_sha256':'hash5','reader_version':READER_VERSION,
+                       'reviewed_at':'2026-10-04', 'access_status':'BLOCKED'},
+    })
+    tracking={'reviews':reviews,'runs':[failed_attempt(id='f'+str(i),document_id=f'd{i}',body_sha256=f'hash{i}') for i in [2,3,4]]}
+    q=queue_items(c,tracking,now='2026-10-05T00:00:00Z')
+    assert [x['document_id'] for x in q['completed']] == ['d0']
+    assert [(x['document_id'],x['resume_at']) for x in q['quick']] == [('d1',25),('d3',0)]
+    assert {x['document_id'] for x in q['failed']} == {'d2','d4'}
+    assert [x['document_id'] for x in q['material']] == ['d5']
+    assert reviews.scans == 1  # Work is linear in the saved review history, not one scan per candidate.
