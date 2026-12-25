@@ -586,3 +586,45 @@ def test_oversized_display_is_chunked_with_one_verified_ref_move(monkeypatch):
     assert root['archive_sha256'] == hashlib.sha256(archive).hexdigest()
     assert t.read(PATH).document == document
     assert sum(m == 'PATCH' for m, _ in remote.calls) == 1
+
+
+def test_separate_collection_transport_reuses_only_verified_run_private_blobs(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, 'BLOB_DISK_THRESHOLD', 1)
+    remote = GitRemote({})
+    directory = tmp_path / 'private-verified'
+    directory.mkdir(mode=0o700)
+    blobs = [remote.blob(bytes([i]) * 70) for i in range(4)]
+    # Separate instances model five separate CLI invocations, not one memory cache.
+    for _ in range(5):
+        transport = storage.GitHubTransport('owner/repo', 'test', 'test-token',
+            requester=remote.request, verified_cache_dir=directory)
+        for sha in blobs:
+            assert transport._blob(sha) == remote.blobs[sha]
+    assert sum(m == 'GET' and s.startswith('/git/blobs/') for m,s in remote.calls) == 4
+    assert set(p.name for p in directory.iterdir()) == set(blobs)
+    (directory / blobs[0]).write_bytes(b'not the verified bytes')
+    transport = storage.GitHubTransport('owner/repo', 'test', 'test-token',
+        requester=remote.request, verified_cache_dir=directory)
+    with pytest.raises(ValueError, match='cached immutable blob SHA mismatch'):
+        transport._blob(blobs[0])
+
+
+def test_cross_process_cache_stays_bounded_and_rejects_symlinks(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, 'BLOB_DISK_THRESHOLD', 1)
+    monkeypatch.setattr(storage, 'BLOB_DISK_CAPACITY', 12)
+    remote = GitRemote({})
+    directory = tmp_path / 'private-verified'
+    directory.mkdir(mode=0o700)
+    a,b,c = [remote.blob(bytes([i]) * 6) for i in range(3)]
+    first = storage.GitHubTransport('owner/repo', 'test', 'test-token',
+        requester=remote.request, verified_cache_dir=directory)
+    first._blob(a); first._blob(b)
+    second = storage.GitHubTransport('owner/repo', 'test', 'test-token',
+        requester=remote.request, verified_cache_dir=directory)
+    second._blob(a); second._blob(c)
+    assert {p.name for p in directory.iterdir()} == {a,c}
+    assert sum(p.stat().st_size for p in directory.iterdir()) <= 12
+    (directory / b).symlink_to(directory / a)
+    with pytest.raises(ValueError, match='invalid private verified cache entry'):
+        storage.GitHubTransport('owner/repo', 'test', 'test-token',
+            requester=remote.request, verified_cache_dir=directory)

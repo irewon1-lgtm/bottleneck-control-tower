@@ -89,3 +89,40 @@ def test_actual_candidate_restore_avoids_unused_history_fetch(tmp_path):
     fetches=[line for line in trace.read_text().splitlines() if line.startswith('fetch ')]
     assert fetches==['fetch --no-tags --depth=1 origin data']
     assert git(work,'rev-parse','--is-shallow-repository')=='true'
+
+
+def test_collection_step_reuses_cache_for_all_publishes_then_removes_it(tmp_path):
+    runtime = tmp_path / 'runner'
+    root = runtime / 'future-output'
+    root.mkdir(parents=True)
+    (root / 'future-candidates.json').write_text(json.dumps({'summary': {'pending_due': 1}, 'results': {}}))
+    (root / 'future-tracking.json').write_text('{}')
+    database = runtime / 'future.sqlite3'
+    database.write_bytes(b'fixture byte-for-byte')
+    import hashlib
+    (runtime / 'future-db.sha256').write_text(hashlib.sha256(database.read_bytes()).hexdigest() + '  ' + str(database) + '\n')
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    trace = tmp_path / 'calls.jsonl'
+    shim = tmp_path / 'shim.py'
+    shim.write_text(
+        'import json, os, pathlib, sys\n'
+        'args=sys.argv[1:]\n'
+        'if args[:2]==["-m","bct.future_github"]:\n'
+        ' cache=pathlib.Path(args[args.index("--verified-cache-dir")+1])\n'
+        ' assert cache.is_dir() and cache.stat().st_mode & 0o777==0o700\n'
+        ' with open(os.environ["TRACE"],"a") as f:f.write(json.dumps(str(cache))+"\\n")\n'
+        'elif args[:2]==["-m","bct.future_bottleneck"]:\n'
+        ' pass\n'
+        'else:os.execv(sys.executable,[sys.executable,*args])\n')
+    wrapper = bin_dir / 'python'
+    wrapper.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{shim}" "$@"\n')
+    wrapper.chmod(0o755)
+    workflow = yaml.safe_load((ROOT / '.github/workflows/future-bottleneck.yml').read_text())
+    step = next(s for s in workflow['jobs']['candidates']['steps'] if s.get('name') == 'Publish candidate sidecar only')
+    env = {**os.environ, 'PATH':str(bin_dir)+':'+os.environ['PATH'], 'RUNNER_TEMP':str(runtime), 'TRACE':str(trace)}
+    output = subprocess.check_output(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env, text=True)
+    cache_paths = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert len(cache_paths) == 3 and len(set(cache_paths)) == 1
+    assert not Path(cache_paths[0]).exists()
+    assert output.count('BCT_COLLECTION_PUBLISH_SECONDS=') == 3

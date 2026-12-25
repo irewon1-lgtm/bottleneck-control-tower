@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import json
 import os
+import stat
 import tempfile
 import time
 from collections import OrderedDict
@@ -25,8 +26,8 @@ MAX_SHARD_BYTES = 10 * 1024 * 1024
 MAX_DISPLAY_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_DISPLAY_PART_BYTES = 8 * 1024 * 1024
 # Large immutable objects must survive a complete generation read without
-# consuming the runner's memory. Never persist this private per-process cache
-# in a recovery or publication artifact.
+# consuming the runner's memory. A collection step may share a private,
+# temporary cache across its sequential CLI invocations; never publish it.
 BLOB_DISK_THRESHOLD = 1024 * 1024
 BLOB_DISK_CAPACITY = 1024 * 1024 * 1024
 MANIFEST_FORMAT = 'bct-sharded-sidecar-v1'
@@ -291,15 +292,18 @@ class GitHubTransport(LegacyGitHubTransport):
     ref is a conflict, requiring a fresh preserving merge, never a force push.
     The Contents writer above exists only to read/test the historical format.
     """
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, verified_cache_dir: Path | None = None, **kwargs):
         super().__init__(*args, **kwargs)
-        self._verified_blobs = {}
+        self._shared_verified_dir = verified_cache_dir
+        self._verified_blobs: dict[str, bytes] = {}
         self._verified_blob_disk: tempfile.TemporaryDirectory[str] | None = None
         self._verified_blob_sizes: OrderedDict[str, int] = OrderedDict()
         self._verified_disk_bytes = 0
-        self._immutable_roots = {}
-        self._staged_blobs = {}
-        self.retry_observations = []
+        if verified_cache_dir is not None:
+            self._open_verified_cache(verified_cache_dir)
+        self._immutable_roots: dict[tuple[str, str], tuple[bytes | None, str]] = {}
+        self._staged_blobs: dict[str, bytes] = {}
+        self.retry_observations: list[dict[str, Any]] = []
         self.last_commit = None
 
     def _retry_object(self, method, suffix, payload=None):
@@ -343,7 +347,32 @@ class GitHubTransport(LegacyGitHubTransport):
             raise ValueError('GitHub staged blob and SHA disagree')
         return raw
 
+    def _open_verified_cache(self, directory: Path):
+        # Only a caller-owned, private, non-symlink directory is accepted.
+        # The collection workflow creates a fresh one using mktemp and calls
+        # this CLI sequentially. Every reused object is SHA-verified on read.
+        info = directory.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o077
+                or info.st_uid != os.getuid()):
+            raise ValueError('private verified cache directory required')
+        entries = []
+        for path in directory.iterdir():
+            meta = path.lstat()
+            if (len(path.name) != 40 or any(c not in '0123456789abcdef' for c in path.name)
+                    or not stat.S_ISREG(meta.st_mode) or meta.st_mode & 0o077
+                    or meta.st_uid != info.st_uid or meta.st_nlink != 1
+                    or not 0 < meta.st_size <= BLOB_DISK_CAPACITY):
+                raise ValueError('invalid private verified cache entry')
+            entries.append((meta.st_mtime_ns, path.name, meta.st_size))
+        for _, sha, size in sorted(entries):
+            self._verified_blob_sizes[sha] = size
+            self._verified_disk_bytes += size
+        if self._verified_disk_bytes > BLOB_DISK_CAPACITY:
+            raise ValueError('private verified cache exceeds bounded capacity')
+
     def _verified_blob_disk_path(self, sha):
+        if self._shared_verified_dir is not None:
+            return self._shared_verified_dir / sha
         if self._verified_blob_disk is None:
             self._verified_blob_disk = tempfile.TemporaryDirectory(prefix='bct-verified-blobs-')
         return Path(self._verified_blob_disk.name) / sha
@@ -356,11 +385,22 @@ class GitHubTransport(LegacyGitHubTransport):
             self._verified_blob_disk_path(old_sha).unlink(missing_ok=True)
             self._verified_disk_bytes -= self._verified_blob_sizes.pop(old_sha)
         path = self._verified_blob_disk_path(sha)
-        try:
-            path.write_bytes(raw)
-        except OSError:
-            path.unlink(missing_ok=True)
-            raise
+        if self._shared_verified_dir is not None:
+            temporary = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+                    temporary = Path(handle.name)
+                    handle.write(raw)
+                temporary.replace(path)
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
+        else:
+            try:
+                path.write_bytes(raw)
+            except OSError:
+                path.unlink(missing_ok=True)
+                raise
         self._verified_blob_sizes[sha] = len(raw)
         self._verified_disk_bytes += len(raw)
 
@@ -371,6 +411,8 @@ class GitHubTransport(LegacyGitHubTransport):
             if actual != sha or len(raw) != self._verified_blob_sizes[sha]:
                 raise ValueError('cached immutable blob SHA mismatch')
             self._verified_blob_sizes.move_to_end(sha)
+            if self._shared_verified_dir is not None:
+                os.utime(self._shared_verified_dir / sha, None)
             return raw
         if sha not in self._verified_blobs:
             raw = self._read_blob_bytes(sha)
@@ -629,9 +671,11 @@ def main():
     parser.add_argument('--change', type=Path, required=True)
     parser.add_argument('--candidates', type=Path)
     parser.add_argument('--pending', type=Path, required=True)
+    parser.add_argument('--verified-cache-dir', type=Path)
     args = parser.parse_args()
     change = json.loads(args.change.read_text())
-    transport = GitHubTransport(args.repository, args.branch, os.environ.get('GITHUB_TOKEN'))
+    cache_options = {'verified_cache_dir': args.verified_cache_dir} if args.verified_cache_dir else {}
+    transport = GitHubTransport(args.repository, args.branch, os.environ.get('GITHUB_TOKEN'), **cache_options)
     reference = json.loads(args.candidates.read_text()) if args.candidates else None
     result = store_patch(transport, args.path, owner=change['owner'], patch=change['patch'],
                          operation_id=change['operation_id'],
