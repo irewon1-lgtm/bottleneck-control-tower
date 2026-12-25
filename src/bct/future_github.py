@@ -136,8 +136,12 @@ class GitHubRequestError(RuntimeError):
 
 def error_details(method, suffix, status, headers, body):
     try:
-        message = str(json.loads(body).get('message', '')).casefold()
+        packet = json.loads(body)
+        if not isinstance(packet, dict):
+            packet = {}
+        message = str(packet.get('message', '')).casefold()
     except (ValueError, UnicodeError):
+        packet = {}
         message = ''
     h = {k.casefold(): str(v) for k, v in headers.items()}
     remaining = h.get('x-ratelimit-remaining')
@@ -160,12 +164,31 @@ def error_details(method, suffix, status, headers, body):
         category = 'UNCLASSIFIED'
     # Restrict response values to safe characters and bounded lengths.
     safe = lambda v: ''.join(c for c in str(v or '') if c.isalnum() or c in '-_.:')[:128] or None
-    return {'method': method, 'endpoint': suffix.split('?', 1)[0], 'status': status,
+    details = {'method': method, 'endpoint': suffix.split('?', 1)[0], 'status': status,
             'category': category, 'retry_after': safe(retry),
             'retry_after_observed': retry is not None,
             'rate_remaining': safe(remaining), 'rate_reset': safe(h.get('x-ratelimit-reset')),
             'rate_resource': safe(h.get('x-ratelimit-resource')),
             'request_id': safe(h.get('x-github-request-id'))}
+    # GitHub documents 422 as either validation failure or endpoint spam.
+    # Capture only enumerated diagnostic values, never echo free-form bodies.
+    if method == 'POST' and suffix == '/git/commits' and status == 422:
+        message_kinds = {'validation failed': 'VALIDATION_FAILED',
+                         'invalid request': 'INVALID_REQUEST',
+                         'unprocessable entity': 'UNPROCESSABLE_ENTITY'}
+        details['validation_message_kind'] = message_kinds.get(message, 'OTHER')
+        allowlists = {'resource': {'Commit', 'GitCommit', 'Tree', 'Blob'},
+                      'field': {'tree', 'parents', 'message', 'author', 'committer', 'signature', 'sha'},
+                      'code': {'missing', 'missing_field', 'invalid', 'already_exists',
+                               'unprocessable', 'custom', 'not_found'}}
+        errors = packet.get('errors', [])
+        details['validation_errors'] = [
+            {key: (item[key] if isinstance(item.get(key), str) and item[key] in allowed
+                   else 'OTHER') for key, allowed in allowlists.items()}
+            for item in (errors[:8] if isinstance(errors, list) else [])
+            if isinstance(item, dict)
+        ]
+    return details
 
 
 class LegacyGitHubTransport:
@@ -624,8 +647,21 @@ class GitHubTransport(LegacyGitHubTransport):
             entries.extend(generation);roots[path]=root_sha;displays[path[:-5]+'.ui.json.gz']=display_sha
         tree = self._retry_object('POST', '/git/trees',
                                   {'base_tree': commit['tree']['sha'], 'tree': entries})
-        saved = self.requester('POST', '/git/commits', {'message': 'Persist verified BCT sidecar generation',
-                              'tree': tree['sha'], 'parents': [head]})
+        try:
+            saved = self.requester('POST', '/git/commits', {'message': 'Persist verified BCT sidecar generation',
+                                  'tree': tree['sha'], 'parents': [head]})
+        except GitHubRequestError as exc:
+            if exc.details.get('status') != 422:
+                raise
+            def object_sha(value):
+                return value if (isinstance(value, str) and len(value) == 40
+                                 and all(c in '0123456789abcdef' for c in value)) else None
+            # No retry or ref mutation on an unexplained validation rejection.
+            # Preserve only safe immutable object IDs and counts for read-only diagnosis.
+            raise GitHubRequestError({**exc.details,
+                'staged_commit_parent': object_sha(head),
+                'staged_commit_tree': object_sha(tree.get('sha')),
+                'staged_commit_entry_count': len(entries)}) from None
         for sha, expected in self._staged_blobs.items():
             if self._blob(sha) != expected:
                 raise ValueError('linked blob readback mismatch')

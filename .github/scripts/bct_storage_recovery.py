@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -74,6 +75,41 @@ def require_projection_head(transport, pinned_head):
     return observed
 
 
+def capture_baseline_heads(requester, report, code_sha):
+    """Verify immutable commits remotely; fetch only the SQLite input locally.
+
+    The other three branches are used as identity/lineage pointers, never as
+    local file inputs. Their API commit objects are bound to the ls-remote SHA;
+    actual sidecar blobs remain fully verified by read_at below.
+    """
+    refs = {}
+    for branch in ('main', 'data', 'future-bottleneck-data', 'ops/recovery-20261010'):
+        ref = 'refs/heads/' + branch
+        line = command('git', 'ls-remote', 'origin', ref).split()
+        if len(line) != 2 or line[1] != ref or not re.fullmatch(r'[0-9a-f]{40}', line[0]):
+            raise ValueError('required immutable snapshot ref missing or malformed: ' + branch)
+        sha = line[0]
+        if branch == 'main' and sha != code_sha:
+            raise ValueError('immutable snapshot code differs from running Gate')
+        commit = requester('GET', '/git/commits/' + sha)
+        tree = (commit.get('tree') or {}).get('sha')
+        if commit.get('sha') != sha or not isinstance(tree, str) or not re.fullmatch(r'[0-9a-f]{40}', tree):
+            raise ValueError('immutable snapshot commit or tree mismatch: ' + branch)
+        refs[branch] = sha
+        report.setdefault('snapshot_commit_proofs', []).append({
+            'branch': branch, 'sha': sha, 'tree_sha': tree
+        })
+    started = time.monotonic()
+    subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', refs['data']],
+                   check=True, timeout=600)
+    report['snapshot_fetches'] = [{
+        'branch': 'data', 'sha': refs['data'],
+        'seconds': round(time.monotonic() - started, 3), 'depth': 1
+    }]
+    print(json.dumps({'snapshot_fetch': report['snapshot_fetches'][-1]}), flush=True)
+    return refs
+
+
 def main():
     root = Path(os.environ['RUNNER_TEMP']) / 'bct-recovery'
     root.mkdir(exist_ok=True)
@@ -82,21 +118,9 @@ def main():
               'code_sha': os.environ['GITHUB_SHA'], 'started_at': datetime.now(timezone.utc).isoformat(),
               'prediction_performance': 'UNVERIFIED', 'live_early': 0}
     try:
-        refs = {}
-        for branch in ('main', 'data', 'future-bottleneck-data', 'ops/recovery-20261010'):
-            line = command('git', 'ls-remote', 'origin', 'refs/heads/' + branch)
-            if not line:
-                raise RuntimeError('required branch missing: ' + branch)
-            refs[branch] = line.split()[0]
-            started = time.monotonic()
-            # Gate 0 reads this exact commit's files, not its ancestry. Fetching
-            # the full operational history pulls obsolete shard generations.
-            # Shallow local snapshots never rewrite/delete remote Git history.
-            subprocess.run(['git', 'fetch', '--no-tags', '--depth=1', 'origin', refs[branch]], check=True)
-            report.setdefault('snapshot_fetches', []).append({
-                'branch': branch, 'sha': refs[branch],
-                'seconds': round(time.monotonic() - started, 3), 'depth': 1})
-            print(json.dumps({'snapshot_fetch': report['snapshot_fetches'][-1]}), flush=True)
+        transport = GitHubTransport(os.environ['GITHUB_REPOSITORY'], 'future-bottleneck-data',
+                                    os.environ['GITHUB_TOKEN'])
+        refs = capture_baseline_heads(transport.requester, report, report['code_sha'])
         report['baseline_heads'] = refs
         database = root / 'canonical.sqlite3'
         subprocess.run([sys.executable, '.github/scripts/rss_state.py',
@@ -106,7 +130,6 @@ def main():
             raise RuntimeError('canonical database integrity failure')
         con.close()
         report['database_sha256'] = hashlib.sha256(database.read_bytes()).hexdigest()
-        transport = GitHubTransport(os.environ['GITHUB_REPOSITORY'], 'future-bottleneck-data', os.environ['GITHUB_TOKEN'])
         initial_head = transport.head()
         original = transport.read_at('future-candidates.json', initial_head)
         tracking = transport.read_at('future-tracking.json', initial_head)
