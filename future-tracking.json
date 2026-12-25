@@ -12,12 +12,15 @@
       "released_at": "2026-12-25T13:33:08.761280+00:00"
     },
     "quick-version-b450647d2942e981617e9a379f31e002": {
-      "state": "RUNNING",
+      "state": "SUCCESS",
       "run_id": "quick-worker-0a3a118c92de49e8bcc44aac145f4d42",
       "document_id": "a467a454-761d-496d-83cb-f0bc805ee5f0",
       "body_sha256": "80563491008614df7b3be81f522a207c511987e5b186f67820a8c0320c2c2eaa",
       "read_start": 0,
-      "claimed_at": "2026-12-25T13:31:37.876931+00:00"
+      "claimed_at": "2026-12-25T13:31:37.876931+00:00",
+      "review_id": "auto-quick-210b48ceacf430ddf0c0887a6a2a5d45",
+      "reconciled_at": "2026-12-25T13:33:12.285907+00:00",
+      "reconciliation_id": "claim-reconciliation-d49c599b9ecbf87ffa1e332ead2c17c6"
     },
     "quick-worker-7f2e4d4def6e44f5b2ae114896e471a6": {
       "id": "quick-worker-7f2e4d4def6e44f5b2ae114896e471a6",
@@ -142,6 +145,29 @@
       "duplicate_auto_reviews": 0,
       "distinct_events_attempted": 0,
       "summary_saved": true
+    },
+    "claim-reconciliation-d49c599b9ecbf87ffa1e332ead2c17c6": {
+      "type": "stopped_owner_result_reconciliation",
+      "state": "PASS",
+      "previous_claim": {
+        "state": "RUNNING",
+        "run_id": "quick-worker-0a3a118c92de49e8bcc44aac145f4d42",
+        "document_id": "a467a454-761d-496d-83cb-f0bc805ee5f0",
+        "body_sha256": "80563491008614df7b3be81f522a207c511987e5b186f67820a8c0320c2c2eaa",
+        "read_start": 0,
+        "claimed_at": "2026-12-25T13:31:37.876931+00:00"
+      },
+      "stopped_owner_proof": {
+        "owner": "quick-worker-0a3a118c92de49e8bcc44aac145f4d42",
+        "stopped": true,
+        "observed_process_exit_code": 130,
+        "observed_pid": 4513,
+        "execution_id": "51786352562:native-claim-child:4513",
+        "observed_at": "2026-12-25T13:33:12.154757+00:00"
+      },
+      "preserved_result_sha256": "cb8b25cee58da9113bc8f805c74ebfb49c0b2bc8fa87fcdba70d7d9e85d5dc9f",
+      "review_id": "auto-quick-210b48ceacf430ddf0c0887a6a2a5d45",
+      "reconciled_at": "2026-12-25T13:33:12.285907+00:00"
     }
   },
   "operations": {
@@ -179,6 +205,11 @@
       "owner": "review",
       "patch_sha256": "d827f16c532325592bf2b012287f1c2c5f3daaff41778977abfd0fc11f5587af",
       "applied_at": "2026-12-25T13:33:12.286459+00:00"
+    },
+    "claim-reconciliation-d49c599b9ecbf87ffa1e332ead2c17c6": {
+      "owner": "review",
+      "patch_sha256": "9c8ea3b095d8a76aa5c7f8d3ab60f3bae37cc29b684960f5913dc30feb2595b8",
+      "applied_at": "2026-12-25T13:33:15.636789+00:00"
     }
   },
   "reviews": {
