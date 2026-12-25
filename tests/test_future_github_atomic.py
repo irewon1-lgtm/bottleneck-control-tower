@@ -628,3 +628,22 @@ def test_cross_process_cache_stays_bounded_and_rejects_symlinks(tmp_path, monkey
     with pytest.raises(ValueError, match='invalid private verified cache entry'):
         storage.GitHubTransport('owner/repo', 'test', 'test-token',
             requester=remote.request, verified_cache_dir=directory)
+
+
+def test_commit_422_stops_without_ref_mutation_and_records_tree_diagnostic():
+    remote = GitRemote({})
+    original = remote.request
+
+    def reject_commit(method, suffix, payload=None):
+        if method == 'POST' and suffix == '/git/commits':
+            raise storage.GitHubRequestError({'status': 422, 'category': 'UNCLASSIFIED'})
+        return original(method, suffix, payload)
+
+    t = storage.GitHubTransport('owner/repo', 'test', 'token', requester=reject_commit)
+    snap = t.read(PATH)
+    with pytest.raises(storage.GitHubRequestError) as exc:
+        t.write(PATH, {'results': {'new': {'id': 'new'}}}, snap.sha)
+    assert exc.value.details['staged_commit_entry_count'] == 2
+    assert exc.value.details['staged_commit_parent'] is None  # fake IDs never logged
+    assert exc.value.details['staged_commit_tree'] is None
+    assert remote.head == 'c0' and not any(m == 'PATCH' for m, _ in remote.calls)
