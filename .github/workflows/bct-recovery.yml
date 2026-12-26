@@ -108,6 +108,7 @@ jobs:
     permissions:
       contents: write
       actions: write
+      checks: read
     # Gate 1, live body candidates and recurring proof share the sidecar.
     # RSS keeps its own schedule/lock; preserve multiple pending writer jobs.
     concurrency:

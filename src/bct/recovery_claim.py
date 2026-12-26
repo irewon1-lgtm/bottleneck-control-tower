@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 
 from .future_reader import validate_output
 from .future_local_reader import LocalCPUQuickReader
@@ -349,6 +350,60 @@ def _reviewed_stale_reader_stop(transport, lock, binding, job, step):
     return job['completed_at'], incident['versions'] if second else None
 
 
+def _bound_communication_loss_stop(transport, binding, job, step):
+    """Independently reconcile stale step metadata for newly bound claims.
+
+    A terminal run, matching attempt and job have already been verified.
+    Require the exact GitHub terminal check and an infrastructure annotation,
+    not elapsed time, inferred process availability, or a generic failure.
+    """
+    if (job.get('conclusion') != 'failure'
+            or step.get('number') != 11 or step.get('status') != 'in_progress'
+            or step.get('conclusion') is not None or step.get('completed_at') is not None):
+        raise ValueError('hosted reader step not independently confirmed stopped')
+    later = [s for s in job['steps'] if s.get('number', 0) > 11]
+    earlier = [s for s in job['steps'] if s.get('number') == 10]
+    if (len(earlier) != 1 or earlier[0].get('name') != 'Publish candidate sidecar only'
+            or earlier[0].get('status') != 'completed' or earlier[0].get('conclusion') != 'success'
+            or earlier[0].get('completed_at') != step.get('started_at')
+            or {s['number'] for s in later} != {12, 13, 14, 27, 28} or len(later) != 5
+            or any(s.get('status') != 'pending' or s.get('conclusion') is not None
+                   or s.get('started_at') is not None or s.get('completed_at') is not None for s in later)):
+        raise ValueError('terminal host-loss job sequence differs')
+    direct = transport.requester('GET', '/actions/jobs/' + str(job['id']))
+    keys = ('id', 'name', 'run_id', 'run_attempt', 'head_sha', 'status', 'conclusion',
+            'started_at', 'completed_at', 'steps', 'check_run_url', 'html_url')
+    if not isinstance(direct, dict) or any(direct.get(k) != job.get(k) for k in keys):
+        raise ValueError('terminal job endpoints disagree')
+    repo = getattr(transport, 'repository', '')
+    url = job.get('check_run_url')
+    match = re.fullmatch(r'https://api[.]github[.]com/repos/' + re.escape(repo)
+                         + r'/check-runs/([1-9][0-9]*)', url) if isinstance(url, str) and repo else None
+    expected_job_url = f'https://github.com/{repo}/actions/runs/{binding["run_id"]}/job/{job["id"]}'
+    if not match or job.get('html_url') != expected_job_url:
+        raise ValueError('terminal job check identity missing or invalid')
+    check_id = int(match.group(1))
+    route = '/check-runs/' + str(check_id)
+    check = transport.requester('GET', route)
+    if (not isinstance(check, dict) or check.get('id') != check_id
+            or check.get('details_url') != expected_job_url
+            or any(check.get(k) != job.get(k) for k in
+                   ('name', 'head_sha', 'status', 'conclusion', 'started_at', 'completed_at'))):
+        raise ValueError('terminal host check does not confirm job metadata')
+    output = check.get('output')
+    count = output.get('annotations_count') if isinstance(output, dict) else None
+    if type(count) is not int or not 1 <= count <= 100:
+        raise ValueError('terminal host annotation count unavailable or exceeds proof bound')
+    annotations = transport.requester('GET', route + '/annotations?per_page=100')
+    if (not isinstance(annotations, list) or len(annotations) != count
+            or not any(isinstance(a, dict) and a.get('annotation_level') == 'failure'
+                       and isinstance(a.get('message'), str)
+                       and a['message'].startswith('The hosted runner lost communication with the server.')
+                       for a in annotations)):
+        raise ValueError('terminal hosted communication loss not independently confirmed')
+    return job['completed_at']
+
+
 def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
     """Recover only the global lock after an independently stopped hosted job.
 
@@ -406,7 +461,11 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
     stale_step = (steps[0].get('status') != 'completed'
                   or steps[0].get('conclusion') not in ('failure', 'cancelled', 'timed_out'))
     partial_incident_versions = None
-    if stale_step:
+    bound_host_loss = (stale_step and not pinned and owner not in
+                       (_STALE_STEP_OWNER, _PARTIAL_STALE_INCIDENT['owner']))
+    if bound_host_loss:
+        reader_end = _bound_communication_loss_stop(transport, binding, job, steps[0])
+    elif stale_step:
         # This is a conservative upper bound from the terminated hosted job;
         # it is deliberately NOT recorded as the step's completion time.
         reader_end, partial_incident_versions = _reviewed_stale_reader_stop(transport, lock, binding, job, steps[0])
@@ -428,7 +487,7 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
         raise ValueError('global claim does not belong to the stopped reader interval')
     versions = {key: value for key, value in runs.items() if value.get('run_id') == owner}
     if (not versions or (pinned and sorted(versions) != sorted(legacy.get('version_ids', [])))
-            or (stale_step and set(versions) != (set(partial_incident_versions) if partial_incident_versions is not None else _STALE_STEP_VERSIONS))):
+            or (stale_step and not bound_host_loss and set(versions) != (set(partial_incident_versions) if partial_incident_versions is not None else _STALE_STEP_VERSIONS))):
         raise ValueError('stopped worker exact version records missing or different')
     for key, version in versions.items():
         if (not key.startswith('quick-version-') or version.get('state') != 'SUCCESS'
@@ -442,6 +501,23 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
                 or any(review.get(k) != version.get(k) for k in
                        ('review_id', 'document_id', 'body_sha256', 'read_start'))):
             raise ValueError('saved exact version review missing or different')
+        if bound_host_loss:
+            body_hash = version.get('body_sha256')
+            document_id = version.get('document_id')
+            start = version.get('read_start')
+            end = review.get('read_end')
+            if (not isinstance(body_hash, str) or not re.fullmatch(r'[0-9a-f]{64}', body_hash)
+                    or not isinstance(document_id, str) or not document_id
+                    or type(start) is not int or start < 0 or type(end) is not int or end <= start
+                    or review.get('reader_version') != READER_VERSION
+                    or version.get('id') != key
+                    or key != 'quick-version-' + _key(document_id, body_hash, READER_VERSION)
+                    or version.get('review_id') != 'auto-quick-' + _key(document_id, body_hash, READER_VERSION, start)
+                    or review.get('disposition') != version.get('disposition')
+                    or review.get('disposition') in (None, 'INCOMPLETE')
+                    or not claimed_at <= stamp(version.get('claimed_at')) <= stamp(review.get('reviewed_at'))
+                    <= stamp(version.get('finished_at')) <= step_end):
+                raise ValueError('bound host-loss exact saved version proof differs')
         if partial_incident_versions is not None:
             expected = partial_incident_versions[key]
             if (any(version.get(k) != v for k, v in expected['run'].items())
@@ -459,7 +535,8 @@ def recover_stopped_worker_lock(transport, tracking_path, *, legacy=None):
              'host_reader_step': deepcopy(steps[0]), 'saved_versions': sorted(versions),
              'reconciled_at': now, 'batch_completion_claimed': False}
     if stale_step:
-        event['host_reader_stop_proof'] = 'EXACT_TERMINAL_JOB_STALE_STEP'
+        event['host_reader_stop_proof'] = ('BOUND_TERMINAL_HOST_COMMUNICATION_LOSS' if bound_host_loss
+                                           else 'EXACT_TERMINAL_JOB_STALE_STEP')
         event['host_job_completed_at'] = reader_end
     patch = _run_patch({'runs': {LOCK_ID: {'state': 'IDLE', 'owner': owner,
                       'released_at': now, 'recovery_id': recovery_id},
