@@ -1,0 +1,491 @@
+{
+  "review_rules_version": "BCT_REVIEW_LEAD_RULES_1",
+  "review_contract_version": "BCT_REVIEW_LEAD_CONTRACT_1",
+  "contract_sha256": "2faffce4c97977d725286b097e32d1815a49408c197d52a2b727c37af5fc9cac",
+  "implementation_sha256": "b579b2875531a0189251771614c2f0b7b82f0ee1b89079cda93ef5b4f4185f0e",
+  "applies_from": "2026-10-05T15:24:06.650413+00:00",
+  "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+  "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+  "published_at": "2026-12-28T16:51:36+00:00",
+  "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+  "available_at": "2026-12-28T18:13:19.678091+00:00",
+  "intake_started_at": "2026-12-28T18:29:25.565908+00:00",
+  "intake_recorded_at": "2026-12-28T18:29:25.937937+00:00",
+  "first_review_recorded_at": "UNKNOWN",
+  "mode": "PROSPECTIVE_REVIEW",
+  "status": "HOLD",
+  "automatic_extraction": {
+    "version": "BCT_PRECURSOR_V2_SHADOW_2",
+    "implementation_sha256": "0152d9df3e10cc6f38e0ebfc0460e0f59af7707019b0d7ee43af3654e0f930e9",
+    "events": [
+      {
+        "event_id": "31ec56e53e4ec7cbae5559457cc11df23651659bf65c6cd7a8a0ffe5784b6b44",
+        "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+        "role": "DEMAND_CHANGE",
+        "kind": "ADVERSE",
+        "reference": {
+          "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+          "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+          "locator": {
+            "start": 6465,
+            "end": 6577
+          },
+          "quote": "HW3 owners are still waiting for theirs , and Tesla reportedly cancelled AI4.5 , the next computer for its cars."
+        },
+        "fields": {},
+        "context_references": [
+          {
+            "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+            "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+            "locator": {
+              "start": 6465,
+              "end": 6577
+            },
+            "quote": "HW3 owners are still waiting for theirs , and Tesla reportedly cancelled AI4.5 , the next computer for its cars."
+          }
+        ],
+        "direct_origin": true,
+        "facts": {},
+        "period": null
+      }
+    ],
+    "facts_verified_semantically": false
+  },
+  "candidate_TARGET": "UNKNOWN — deterministic scope suggestions only",
+  "candidate_scope_suggestions": [
+    {
+      "event_id": "31ec56e53e4ec7cbae5559457cc11df23651659bf65c6cd7a8a0ffe5784b6b44",
+      "fields": {},
+      "reference": {
+        "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+        "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+        "locator": {
+          "start": 6465,
+          "end": 6577
+        },
+        "quote": "HW3 owners are still waiting for theirs , and Tesla reportedly cancelled AI4.5 , the next computer for its cars."
+      },
+      "verified_same_TARGET": false
+    }
+  ],
+  "review_reason": "SEMANTIC_REVIEW_REQUIRED",
+  "semantic_review_method": "PENDING_AI_OR_MANUAL",
+  "annotation_method": null,
+  "annotator": null,
+  "annotated_at": null,
+  "source_document": {
+    "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+    "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+    "collected_at": "2026-12-28T18:10:58.754376+00:00",
+    "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+    "canonical_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+    "origin_publisher": "Electrek",
+    "published_at": "2026-12-28T16:51:36+00:00",
+    "published_at_raw": "2026-12-28T16:51:36+00:00",
+    "publication_precision": "TIMESTAMP",
+    "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+    "available_at": "2026-12-28T18:13:19.678091+00:00",
+    "body": "Tesla has applied for two patents on a self-driving computer that can lose a chip and still bring the car to a safe stop. Tesla says AI4, the computer in the cars it sells today, already has “full fail-over redundancy.”\nThe original idea behind Tesla’s two-chip computers was simple: one chip is enough to run the car, and the other one is the backup. On HW3, the software outgrew that plan. AI4 looks like it’s going the same way.\nOne chip was supposed to be enough\nWhen Tesla unveiled HW3 in April 2019, it put two chips on one board so that either could cover for the other. Musk told investors that you could have “one of the Tesla Full Self-Driving computer chips fail, car keeps driving.” That same month, he said the computer was running at about 5% load for the software Tesla had back then, or 10% with full redundancy.\nBy late 2023, Tesla was using both HW3 chips to run FSD. Tesla hacker green told us that if one of them failed, FSD stopped driving . The backup was gone.\nAdvertisement - scroll for more content\nAI4 kept the two-chip layout, and Tesla still sells it the same way. In February, its AI team wrote that “two computers run in parallel and keep checking each other, so if one has a problem, the other can take over instantly.”\nBut AI4’s chips don’t look like copies of each other. green found in April 2025 that FSD v13 put 7.5 GB of neural networks on one chip and 2.3 GB on the other.\nAnd there’s not much room left. Musk said last month that Tesla had “half a TRIP out of three on SoC B” to spend on FSD v15’s new visualization. TRIP is Tesla’s neural accelerator, and SoC B is AI4’s second chip. One of Tesla’s own chip engineers talked about squeezing out “the last few percents” of AI4.\nWhat Tesla wants to patent\nThe two applications were published on December 24. One covers the hardware that decides which chip drives , and the other covers the maneuver the car makes when things fail . Both go back to a provisional application Tesla filed on June 20, 2025, two days before it launched its “Robotaxi” service in Austin.\nThe design runs two chips at the same time. Each one reports its own health, and a hardware circuit acts as the referee, picking which chip gets to control the car. The filings treat chips checking each other, which is how Tesla described AI4 in February, as a weakness. They say “cross-diagnosis between peer compute platforms” can make failover hard to validate.\nThen there are two more layers. The main computer on each chip keeps saving a pull-over route to a small, separate safety system. If that main computer fails while its chip is in control, the safety system drives the saved route. If the route is missing or unreliable, it falls back to a fixed safe-stop procedure.\nIn some versions, the healthy chip takes over the driving. But in another, the two chips “jointly produce a primary trajectory” while each one plans its own way to pull over. The way I read that one, it’s a different deal from 2019: both chips share the normal driving, and the backup’s job is to stop the car, not finish the trip.\nThis isn’t an extra computer. One claim puts both chips and the referee on the same circuit board, like AI4. The filings don’t name AI4 or any Tesla vehicle, and they also cover robots. They’re applications, not granted patents.\nWhat Tesla’s Robotaxis can and can’t do\nTesla already runs cars with nobody in the driver’s seat in Texas and Florida. In Texas, it self-certified its Model Y robotaxis as Level 4 . To get authorized there, a company has to state in writing that its vehicles can reach a “minimal risk condition,” basically a safe stop, if the self-driving system fails.\nBut the service has a lot of limits. The cars stick to low-speed routes and largely stay off highways . One 10-minute trip in Austin took 70 minutes because the car couldn’t take the highway. Musk was still saying this month that highway operations are “coming soon.”\nThe maps also make the service look bigger than it is. Tesla now draws a zone of about 690 square miles around Austin, but that’s only the outline. When independent tracker Koby Pierce tested real addresses in early November, on an earlier and smaller map, the app allowed door-to-door pickups in just 59% of Austin’s zone . Pierce says changes to Tesla’s API have since stopped him from updating it. And after a Cybercab crash this month, the app was marking parts of the new map as “service blocked.”\nThe Cybercab also has more memory than the AI4 computer in customer cars, according to Not a Tesla App .\nTesla has never explained how much of AI4 it holds back for a chip failure, or whether one chip can pull the car over by itself. Waymo says both of its onboard computers run the full workload in parallel, and that the second one can bring the car to a safe stop if the first one fails.\nElectrek’s Take\nI don’t think Tesla knows how much compute it needs for unsupervised self-driving at scale.\nOne chip was supposed to run the whole system, with the other one as the backup. That’s obviously not the case anymore. The filings don’t say why Tesla is working on a new backup, but I think that’s the reason: it needed the old one to drive the car.\nAnd this isn’t the first time Tesla got it wrong. In 2016, it said all its new cars had the hardware for full self-driving. Then it needed HW3. Then HW3 wasn’t enough either. Now Musk says AI4 is “enough to solve superhuman driving,” while his own engineers are fighting for the last few percent of it.\nI know some people will say Robotaxi settles this, since Tesla already has driverless cars in Texas and Florida. I don’t buy it. Those cars run on slower roads, off the highway, and only in the parts of the map where Tesla lets them, and they still consistently crash. Every one of those limits makes the job easier and lets Tesla get away with less than a full system.\nTop comment by stetrain\nLiked by 2 people\nBut every car they have manufactured since 2016 has all of the hardware needed for Level 5 Self Driving.\nView all comments\nWhat Tesla sold its customers is a car that drives itself everywhere, highways included. Tesla doesn’t know how much compute that takes, because it has never done it.\nThat’s a problem if you own an AI4 car. Nothing in these filings mentions a retrofit, so this part is me speculating, but if AI4 isn’t enough, you’d need a new computer. Tesla did deliver that once. It swapped the computer in the Model 3 I bought in 2018 for HW3, because I had bought FSD. HW3 owners are still waiting for theirs , and Tesla reportedly cancelled AI4.5 , the next computer for its cars.\nUntil Tesla shows AI4 can drive everywhere and still have a chip to spare, or at least enough compute to get to a stop safely, I wouldn’t believe anyone who says it’s enough.\nCharge your electric vehicle at home using rooftop solar panels. Find a reliable and competitively priced solar installer near you on EnergySage , for free. They have pre-vetted installers competing for your business, ensuring high-quality solutions and 20-30% savings. It’s free, with no sales calls until you choose an installer. Compare personalized solar quotes online and receive guidance from unbiased Energy Advisers. Get started here .\nFTC: We use income earning auto affiliate links. More.\nStay up to date with the latest content by subscribing to Electrek on Google News . You’re reading Electrek— experts who break news about Tesla , electric vehicles, and green energy , day after day. Be sure to check out our homepage for all the latest news, and follow Electrek on X , Facebook , and LinkedIn to stay in the loop. Don’t know where to start? Check out our YouTube channel for the latest reviews.",
+    "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+    "version": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+    "raw_sha256": "bb5c0caa7f0b15cafeedd429ecd5d07090231ffb1c8e168628b6d61019695fbd",
+    "checks": {
+      "http_success": true,
+      "original_identity": true,
+      "publisher_observed": true,
+      "attribution_consistent": true,
+      "original_publication": true,
+      "available_at_recorded": true,
+      "full_accessible_body": true,
+      "not_republication": true,
+      "body_hash_matches": true,
+      "publication_before_acquisition": true
+    },
+    "provenance": "PASS",
+    "provenance_verified": true,
+    "provenance_blockers": [],
+    "body_status": "FULL",
+    "raw_path": "var/new-precursors/raw/bb5c0caa7f0b15cafeedd429ecd5d07090231ffb1c8e168628b6d61019695fbd.html",
+    "status": "CAPTURED",
+    "scope_reader_version": "source-scope-reader-5",
+    "scope_read_mode": "LIVE_FRESH",
+    "excluded_page_regions": [
+      {
+        "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+        "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+        "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+        "locator": {
+          "start": 984,
+          "end": 1023
+        },
+        "source_quote": "Advertisement - scroll for more content",
+        "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+        "origin_publisher": "Electrek",
+        "published_at": "2026-12-28T16:51:36+00:00",
+        "publication_precision": "TIMESTAMP",
+        "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+        "assertion": "DIRECT_SOURCE_FACT",
+        "reason": "PAGE_CHROME_OR_TAXONOMY"
+      },
+      {
+        "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+        "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+        "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+        "locator": {
+          "start": 7197,
+          "end": 7251
+        },
+        "source_quote": "FTC: We use income earning auto affiliate links. More.",
+        "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+        "origin_publisher": "Electrek",
+        "published_at": "2026-12-28T16:51:36+00:00",
+        "publication_precision": "TIMESTAMP",
+        "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+        "assertion": "DIRECT_SOURCE_FACT",
+        "reason": "HTML_CHROME_CONTEXT"
+      },
+      {
+        "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+        "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+        "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+        "locator": {
+          "start": 7252,
+          "end": 7662
+        },
+        "source_quote": "Stay up to date with the latest content by subscribing to Electrek on Google News . You’re reading Electrek— experts who break news about Tesla , electric vehicles, and green energy , day after day. Be sure to check out our homepage for all the latest news, and follow Electrek on X , Facebook , and LinkedIn to stay in the loop. Don’t know where to start? Check out our YouTube channel for the latest reviews.",
+        "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+        "origin_publisher": "Electrek",
+        "published_at": "2026-12-28T16:51:36+00:00",
+        "publication_precision": "TIMESTAMP",
+        "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+        "assertion": "DIRECT_SOURCE_FACT",
+        "reason": "HTML_CHROME_CONTEXT"
+      }
+    ],
+    "retained_collection_events": [
+      {
+        "event_id": "baba0ee4846cc87cb010dcf7a62d07e4168c4bcfa7ed5a9e7dc17fd35b885c68",
+        "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+        "kind": "CAPACITY_INVESTMENT",
+        "event_types": [
+          "CAPACITY_INVESTMENT"
+        ],
+        "role": "SUPPLY",
+        "locator": {
+          "start": 578,
+          "end": 828
+        },
+        "source_quote": "Musk told investors that you could have “one of the Tesla Full Self-Driving computer chips fail, car keeps driving.” That same month, he said the computer was running at about 5% load for the software Tesla had back then, or 10% with full redundancy.",
+        "scope": {
+          "product": {
+            "value": "chips",
+            "locator": {
+              "start": 663,
+              "end": 668
+            },
+            "reference": {
+              "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+              "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+              "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+              "locator": {
+                "start": 663,
+                "end": 668
+              },
+              "source_quote": "chips",
+              "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+              "origin_publisher": "Electrek",
+              "published_at": "2026-12-28T16:51:36+00:00",
+              "publication_precision": "TIMESTAMP",
+              "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+              "assertion": "DIRECT_SOURCE_FACT"
+            },
+            "support_references": []
+          }
+        },
+        "window": null,
+        "quantity": "UNKNOWN",
+        "unit": "UNKNOWN",
+        "basis": "UNKNOWN",
+        "qualified": false,
+        "coverage_complete": false,
+        "incremental": false,
+        "pending": false,
+        "demand_status": "UNKNOWN",
+        "field_references": {},
+        "scope_reader_version": "source-scope-reader-5",
+        "scope_unknowns": {
+          "specification": "NO_UNAMBIGUOUS_SOURCE_BOUND_SPECIFICATION",
+          "region": "NO_UNAMBIGUOUS_SOURCE_BOUND_REGION",
+          "customer_group": "NO_UNAMBIGUOUS_SOURCE_BOUND_CUSTOMER_GROUP",
+          "supply_pool": "NO_UNAMBIGUOUS_SOURCE_BOUND_SUPPLY_POOL"
+        },
+        "missing_scope": [
+          "specification",
+          "region",
+          "customer_group",
+          "supply_pool"
+        ],
+        "future_period": {
+          "start": "UNKNOWN",
+          "end": "UNKNOWN"
+        },
+        "raw_period_references": [],
+        "temporal_facts": {
+          "version": "source-temporal-reader-3",
+          "periods": [],
+          "quantities": [
+            {
+              "value": 5,
+              "unit": "%",
+              "rate": false,
+              "fact_kind": "YIELD_OR_PERCENT_REQUIRES_ATTRIBUTION",
+              "basis": "UNKNOWN",
+              "basis_reference": {
+                "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+                "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+                "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "locator": {
+                  "start": 578,
+                  "end": 828
+                },
+                "source_quote": "Musk told investors that you could have “one of the Tesla Full Self-Driving computer chips fail, car keeps driving.” That same month, he said the computer was running at about 5% load for the software Tesla had back then, or 10% with full redundancy.",
+                "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "origin_publisher": "Electrek",
+                "published_at": "2026-12-28T16:51:36+00:00",
+                "publication_precision": "TIMESTAMP",
+                "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+                "assertion": "DIRECT_SOURCE_FACT"
+              },
+              "qualification_status": "UNKNOWN",
+              "coverage": "OBSERVED_NOT_TOTAL",
+              "reference": {
+                "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+                "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+                "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "locator": {
+                  "start": 754,
+                  "end": 756
+                },
+                "source_quote": "5%",
+                "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "origin_publisher": "Electrek",
+                "published_at": "2026-12-28T16:51:36+00:00",
+                "publication_precision": "TIMESTAMP",
+                "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+                "assertion": "DIRECT_SOURCE_FACT"
+              },
+              "period": "UNKNOWN"
+            },
+            {
+              "value": 10,
+              "unit": "%",
+              "rate": false,
+              "fact_kind": "YIELD_OR_PERCENT_REQUIRES_ATTRIBUTION",
+              "basis": "UNKNOWN",
+              "basis_reference": {
+                "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+                "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+                "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "locator": {
+                  "start": 578,
+                  "end": 828
+                },
+                "source_quote": "Musk told investors that you could have “one of the Tesla Full Self-Driving computer chips fail, car keeps driving.” That same month, he said the computer was running at about 5% load for the software Tesla had back then, or 10% with full redundancy.",
+                "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "origin_publisher": "Electrek",
+                "published_at": "2026-12-28T16:51:36+00:00",
+                "publication_precision": "TIMESTAMP",
+                "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+                "assertion": "DIRECT_SOURCE_FACT"
+              },
+              "qualification_status": "UNKNOWN",
+              "coverage": "OBSERVED_NOT_TOTAL",
+              "reference": {
+                "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+                "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+                "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "locator": {
+                  "start": 803,
+                  "end": 806
+                },
+                "source_quote": "10%",
+                "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "origin_publisher": "Electrek",
+                "published_at": "2026-12-28T16:51:36+00:00",
+                "publication_precision": "TIMESTAMP",
+                "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+                "assertion": "DIRECT_SOURCE_FACT"
+              },
+              "period": "UNKNOWN"
+            }
+          ],
+          "financial_amounts_not_output": [],
+          "relief": [],
+          "unknown_reasons": [
+            "NO_SOURCE_PERIOD"
+          ]
+        }
+      },
+      {
+        "event_id": "d3975f654bf5c06d5a690ec79c00206eb1f5eb023d66a186e3347673666b736f",
+        "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+        "kind": "DEMAND_CHANGE",
+        "event_types": [
+          "DEMAND_CHANGE"
+        ],
+        "role": "DEMAND",
+        "locator": {
+          "start": 6465,
+          "end": 6577
+        },
+        "source_quote": "HW3 owners are still waiting for theirs , and Tesla reportedly cancelled AI4.5 , the next computer for its cars.",
+        "scope": {},
+        "window": null,
+        "quantity": "UNKNOWN",
+        "unit": "UNKNOWN",
+        "basis": "UNKNOWN",
+        "qualified": false,
+        "coverage_complete": false,
+        "incremental": false,
+        "pending": false,
+        "demand_status": "UNKNOWN",
+        "field_references": {},
+        "scope_reader_version": "source-scope-reader-5",
+        "scope_unknowns": {
+          "product": "NO_UNAMBIGUOUS_SOURCE_BOUND_PRODUCT",
+          "specification": "NO_UNAMBIGUOUS_SOURCE_BOUND_SPECIFICATION",
+          "region": "NO_UNAMBIGUOUS_SOURCE_BOUND_REGION",
+          "customer_group": "NO_UNAMBIGUOUS_SOURCE_BOUND_CUSTOMER_GROUP",
+          "supply_pool": "NO_UNAMBIGUOUS_SOURCE_BOUND_SUPPLY_POOL"
+        },
+        "missing_scope": [
+          "product",
+          "specification",
+          "region",
+          "customer_group",
+          "supply_pool"
+        ],
+        "future_period": {
+          "start": "UNKNOWN",
+          "end": "UNKNOWN"
+        },
+        "raw_period_references": [],
+        "temporal_facts": {
+          "version": "source-temporal-reader-3",
+          "periods": [],
+          "quantities": [],
+          "financial_amounts_not_output": [],
+          "relief": [
+            {
+              "kind": "DEMAND_CANCEL_OR_DELAY",
+              "reference": {
+                "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+                "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+                "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "locator": {
+                  "start": 6465,
+                  "end": 6577
+                },
+                "source_quote": "HW3 owners are still waiting for theirs , and Tesla reportedly cancelled AI4.5 , the next computer for its cars.",
+                "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "origin_publisher": "Electrek",
+                "published_at": "2026-12-28T16:51:36+00:00",
+                "publication_precision": "TIMESTAMP",
+                "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+                "assertion": "DIRECT_SOURCE_FACT"
+              }
+            }
+          ],
+          "unknown_reasons": [
+            "NO_PHYSICAL_QUANTITY",
+            "NO_SOURCE_PERIOD"
+          ]
+        }
+      }
+    ],
+    "precursor_events": [
+      {
+        "event_id": "d3975f654bf5c06d5a690ec79c00206eb1f5eb023d66a186e3347673666b736f",
+        "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+        "kind": "DEMAND_CHANGE",
+        "event_types": [
+          "DEMAND_CHANGE"
+        ],
+        "role": "DEMAND",
+        "locator": {
+          "start": 6465,
+          "end": 6577
+        },
+        "source_quote": "HW3 owners are still waiting for theirs , and Tesla reportedly cancelled AI4.5 , the next computer for its cars.",
+        "scope": {},
+        "window": null,
+        "quantity": "UNKNOWN",
+        "unit": "UNKNOWN",
+        "basis": "UNKNOWN",
+        "qualified": false,
+        "coverage_complete": false,
+        "incremental": false,
+        "pending": false,
+        "demand_status": "UNKNOWN",
+        "field_references": {},
+        "scope_reader_version": "source-scope-reader-5",
+        "scope_unknowns": {
+          "product": "NO_UNAMBIGUOUS_SOURCE_BOUND_PRODUCT",
+          "specification": "NO_UNAMBIGUOUS_SOURCE_BOUND_SPECIFICATION",
+          "region": "NO_UNAMBIGUOUS_SOURCE_BOUND_REGION",
+          "customer_group": "NO_UNAMBIGUOUS_SOURCE_BOUND_CUSTOMER_GROUP",
+          "supply_pool": "NO_UNAMBIGUOUS_SOURCE_BOUND_SUPPLY_POOL"
+        },
+        "missing_scope": [
+          "product",
+          "specification",
+          "region",
+          "customer_group",
+          "supply_pool"
+        ],
+        "future_period": {
+          "start": "UNKNOWN",
+          "end": "UNKNOWN"
+        },
+        "raw_period_references": [],
+        "temporal_facts": {
+          "version": "source-temporal-reader-3",
+          "periods": [],
+          "quantities": [],
+          "financial_amounts_not_output": [],
+          "relief": [
+            {
+              "kind": "DEMAND_CANCEL_OR_DELAY",
+              "reference": {
+                "document_id": "79a64490-7ff4-4317-98fb-ec141e6e82f4",
+                "body_sha256": "13e743745a172faf3f7c9c51af5ec05453014a932017f9b445b3eaccbc18cf72",
+                "origin_id": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "locator": {
+                  "start": 6465,
+                  "end": 6577
+                },
+                "source_quote": "HW3 owners are still waiting for theirs , and Tesla reportedly cancelled AI4.5 , the next computer for its cars.",
+                "origin_url": "https://electrek.co/2026/12/28/tesla-ai4-self-driving-computer-backup-patents/",
+                "origin_publisher": "Electrek",
+                "published_at": "2026-12-28T16:51:36+00:00",
+                "publication_precision": "TIMESTAMP",
+                "acquired_at": "2026-12-28T18:13:19.678091+00:00",
+                "assertion": "DIRECT_SOURCE_FACT"
+              }
+            }
+          ],
+          "unknown_reasons": [
+            "NO_PHYSICAL_QUANTITY",
+            "NO_SOURCE_PERIOD"
+          ]
+        }
+      }
+    ],
+    "objective_version": "bct-objective-1",
+    "objective_sha256": "0b2de0186c92fa0c5466539b42cdf5a4fba164a7c9fb62092e396cb4ebe0cff7"
+  },
+  "EARLY_success": false,
+  "objective_version": "bct-objective-1",
+  "objective_sha256": "0b2de0186c92fa0c5466539b42cdf5a4fba164a7c9fb62092e396cb4ebe0cff7",
+  "record_sha256": "5b8d3a9ca2580d494c5148ff140a7cb7e6f754d09f54f565cf998029c558c84d"
+}
